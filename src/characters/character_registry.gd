@@ -15,6 +15,7 @@ const BUILTIN_SORT_ORDER := {
 	"mio": 4,
 	"neco_arc": 5,
 	"sakiko": 6,
+	"mutsumi": 7,
 }
 
 var _characters: Dictionary = {}       # id -> CharacterProfile
@@ -204,6 +205,8 @@ func _load_character_manifest(manifest_path: String, folder_path: String) -> Cha
 			var sk_entry := {
 				"id": str(sk_raw.get("id", "default")),
 				"names": sk_raw.get("names", {}),
+				"titles": sk_raw.get("titles", {}),
+				"bios": sk_raw.get("bios", {}),
 				"accent_color": Color(str(sk_raw.get("accent_color", data.get("accent_color", "#ffb84d")))),
 				"secondary_color": Color(str(sk_raw.get("secondary_color", data.get("secondary_color", "#38e8ff")))),
 				"vfx_theme": str(sk_raw.get("vfx_theme", p.vfx_theme)),

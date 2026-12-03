@@ -260,7 +260,8 @@ func _rebuild_skin_row(base_prof: CharacterProfile, active_skin_id: String) -> v
 		var sid := str(sk.get("id", ""))
 		var acc: Color = sk.get("accent_color", base_prof.accent_color)
 		var is_sel := (sid == active_skin_id)
-		var sbtn := NeonStyle.make_button(base_prof.get_skin_display_name(sid), acc if is_sel else Color("#4a5b7a"), Vector2(126, 26), 12)
+		var sbtn := NeonStyle.make_button(base_prof.get_skin_display_name(sid), acc if is_sel else Color("#4a5b7a"), Vector2(88, 26), 12)
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sbtn.pressed.connect(func():
 			SfxManager.play("clack")
 			_selected_skin_id = sid

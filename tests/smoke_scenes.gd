@@ -25,15 +25,25 @@ func _ready() -> void:
 	else:
 		print("  [OK] CharacterRegistry loaded %d characters: %s" % [chars.size(), str(CharacterRegistry.get_character_ids())])
 
-	# Verify Sakiko multi-skin resolution (Oblivionis <-> Casual Uniform)
+	# Verify Sakiko multi-skin resolution (School <-> Stage) & Mutsumi 3-skin resolution (School / Stage / Collab)
 	var sakiko := CharacterRegistry.get_character("sakiko")
-	var s_obl := CharacterRegistry.resolve_character("sakiko:oblivionis")
 	var s_uni := CharacterRegistry.resolve_character("sakiko:uniform")
-	if sakiko == null or not sakiko.has_skins() or s_obl == null or s_uni == null or s_obl.portrait_half == s_uni.portrait_half or s_uni.get_full_spec() != "sakiko:uniform":
+	var s_obl := CharacterRegistry.resolve_character("sakiko:oblivionis")
+	if sakiko == null or not sakiko.has_skins() or s_obl == null or s_uni == null or s_obl.portrait_half == s_uni.portrait_half or s_obl.get_full_spec() != "sakiko:oblivionis":
 		printerr("[FAIL] Sakiko skin resolution check failed")
 		errs += 1
 	else:
-		print("  [OK] Sakiko skin resolution verified (%s <-> %s)" % [s_obl.active_skin_id, s_uni.active_skin_id])
+		print("  [OK] Sakiko skin resolution verified (%s <-> %s)" % [s_uni.active_skin_id, s_obl.active_skin_id])
+
+	var mutsumi := CharacterRegistry.get_character("mutsumi")
+	var m_sch := CharacterRegistry.resolve_character("mutsumi:school")
+	var m_stg := CharacterRegistry.resolve_character("mutsumi:stage")
+	var m_col := CharacterRegistry.resolve_character("mutsumi:collab")
+	if mutsumi == null or mutsumi.skins.size() != 3 or m_sch == null or m_stg == null or m_col == null or m_sch.portrait_half == m_stg.portrait_half or m_stg.portrait_half == m_col.portrait_half or m_col.get_full_spec() != "mutsumi:collab":
+		printerr("[FAIL] Mutsumi 3-skin resolution check failed")
+		errs += 1
+	else:
+		print("  [OK] Mutsumi 3-skin resolution verified (%s / %s / %s)" % [m_sch.active_skin_id, m_stg.active_skin_id, m_col.active_skin_id])
 
 	# Dynamically register a 5th custom character to verify future extensibility
 	var custom := CharacterProfile.new()

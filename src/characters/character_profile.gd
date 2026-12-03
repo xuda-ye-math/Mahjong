@@ -121,8 +121,10 @@ func resolve_skin(skin_id: String = "") -> CharacterProfile:
 	var copy := CharacterProfile.new()
 	copy.id = id
 	copy.names = names
-	copy.titles = titles
-	copy.bios = bios
+	var sk_titles = chosen.get("titles", {})
+	copy.titles = sk_titles if (typeof(sk_titles) == TYPE_DICTIONARY and not sk_titles.is_empty()) else titles
+	var sk_bios = chosen.get("bios", {})
+	copy.bios = sk_bios if (typeof(sk_bios) == TYPE_DICTIONARY and not sk_bios.is_empty()) else bios
 	copy.lines = lines
 	copy.voices = voices
 	copy.ai_profile = ai_profile

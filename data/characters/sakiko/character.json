@@ -14,10 +14,10 @@
     "zh_TW": "Oblivionis · 命運主宰"
   },
   "bios": {
-    "zh_CN": "Ave Mujica 的创始人与键盘手。优雅却锋芒毕露，以绝对支配者的气场在牌桌上奏响命运乐章。点击上方可切换舞台礼服与日常常服。",
-    "en": "Founder and keyboardist of Ave Mujica (Oblivionis). Regal, proud, and fiercely commanding. Switch between Masquerade and Casual skins.",
-    "ja": "Ave Mujicaの創設者にして鍵盤担当「オブリビオニス」。気高く冷徹に卓を支配する。仮面舞台衣装と私服スキンを切替可能。",
-    "zh_TW": "Ave Mujica 的創始人與鍵盤手。優雅卻鋒芒畢露，以絕對支配者的氣場在牌桌上奏響命運樂章。點擊上方可切換舞台禮服與日常常服。"
+    "zh_CN": "Ave Mujica 的创始人与键盘手。优雅却锋芒毕露，以绝对支配者的气场在牌桌上奏响命运乐章。点击下方可切换校园与演出服装。",
+    "en": "Founder and keyboardist of Ave Mujica (Oblivionis). Regal, proud, and fiercely commanding. Switch between School and Stage outfits.",
+    "ja": "Ave Mujicaの創設者にして鍵盤担当「オブリビオニス」。気高く冷徹に卓を支配する。学園衣装とライブ衣装を切替可能。",
+    "zh_TW": "Ave Mujica 的創始人與鍵盤手。優雅卻鋒芒畢露，以絕對支配者的氣場在牌桌上奏響命運樂章。點擊下方可切換校園與演出服裝。"
   },
   "accent_color": "#6c8cff",
   "secondary_color": "#f0c45a",
@@ -54,54 +54,12 @@
   },
   "skins": [
     {
-      "id": "oblivionis",
-      "names": {
-        "zh_CN": "Oblivionis·舞台装",
-        "en": "Oblivionis Stage",
-        "ja": "オブリビオニス舞台",
-        "zh_TW": "Oblivionis·舞台裝"
-      },
-      "accent_color": "#6c8cff",
-      "secondary_color": "#f0c45a",
-      "vfx_theme": "moonlit_lace",
-      "assets": {
-        "portrait_half": "res://assets/characters/sakiko/oblivionis/half.png",
-        "avatars": {
-          "neutral": "res://assets/characters/sakiko/oblivionis/avatar_neutral.png",
-          "confident": "res://assets/characters/sakiko/oblivionis/avatar_confident.png",
-          "sweat": "res://assets/characters/sakiko/oblivionis/avatar_sweat.png"
-        },
-        "animations": {
-          "half_blink": [
-            "res://assets/characters/sakiko/oblivionis/half_blink_1.png",
-            "res://assets/characters/sakiko/oblivionis/half_blink_2.png"
-          ],
-          "half_action": [
-            "res://assets/characters/sakiko/oblivionis/half_act_0.png",
-            "res://assets/characters/sakiko/oblivionis/half_act_1.png",
-            "res://assets/characters/sakiko/oblivionis/half_act_2.png",
-            "res://assets/characters/sakiko/oblivionis/half_act_3.png",
-            "res://assets/characters/sakiko/oblivionis/half_act_4.png"
-          ],
-          "avatar_blink": "res://assets/characters/sakiko/oblivionis/avatar_blink.png",
-          "avatar_action": [
-            "res://assets/characters/sakiko/oblivionis/avatar_act_1.png",
-            "res://assets/characters/sakiko/oblivionis/avatar_act_2.png"
-          ],
-          "avatar_expr_alts": {
-            "confident": "res://assets/characters/sakiko/oblivionis/avatar_confident_2.png",
-            "sweat": "res://assets/characters/sakiko/oblivionis/avatar_sweat_2.png"
-          }
-        }
-      }
-    },
-    {
       "id": "uniform",
       "names": {
-        "zh_CN": "日常常服·蓝白",
-        "en": "Casual Striped",
-        "ja": "私服·青白シャツ",
-        "zh_TW": "日常常服·藍白"
+        "zh_CN": "校园",
+        "en": "School",
+        "ja": "学園",
+        "zh_TW": "校園"
       },
       "accent_color": "#77aaff",
       "secondary_color": "#ffd97d",
@@ -133,6 +91,48 @@
           "avatar_expr_alts": {
             "confident": "res://assets/characters/sakiko/uniform/avatar_confident_2.png",
             "sweat": "res://assets/characters/sakiko/uniform/avatar_sweat_2.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "oblivionis",
+      "names": {
+        "zh_CN": "演出",
+        "en": "Stage",
+        "ja": "ライブ",
+        "zh_TW": "演出"
+      },
+      "accent_color": "#6c8cff",
+      "secondary_color": "#f0c45a",
+      "vfx_theme": "moonlit_lace",
+      "assets": {
+        "portrait_half": "res://assets/characters/sakiko/oblivionis/half.png",
+        "avatars": {
+          "neutral": "res://assets/characters/sakiko/oblivionis/avatar_neutral.png",
+          "confident": "res://assets/characters/sakiko/oblivionis/avatar_confident.png",
+          "sweat": "res://assets/characters/sakiko/oblivionis/avatar_sweat.png"
+        },
+        "animations": {
+          "half_blink": [
+            "res://assets/characters/sakiko/oblivionis/half_blink_1.png",
+            "res://assets/characters/sakiko/oblivionis/half_blink_2.png"
+          ],
+          "half_action": [
+            "res://assets/characters/sakiko/oblivionis/half_act_0.png",
+            "res://assets/characters/sakiko/oblivionis/half_act_1.png",
+            "res://assets/characters/sakiko/oblivionis/half_act_2.png",
+            "res://assets/characters/sakiko/oblivionis/half_act_3.png",
+            "res://assets/characters/sakiko/oblivionis/half_act_4.png"
+          ],
+          "avatar_blink": "res://assets/characters/sakiko/oblivionis/avatar_blink.png",
+          "avatar_action": [
+            "res://assets/characters/sakiko/oblivionis/avatar_act_1.png",
+            "res://assets/characters/sakiko/oblivionis/avatar_act_2.png"
+          ],
+          "avatar_expr_alts": {
+            "confident": "res://assets/characters/sakiko/oblivionis/avatar_confident_2.png",
+            "sweat": "res://assets/characters/sakiko/oblivionis/avatar_sweat_2.png"
           }
         }
       }

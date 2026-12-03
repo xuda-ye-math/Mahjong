@@ -1,0 +1,271 @@
+{
+  "id": "mutsumi",
+  "sort_order": 9,
+  "names": {
+    "zh_CN": "若叶 睦",
+    "en": "Mutsumi Wakaba",
+    "ja": "若葉 睦",
+    "zh_TW": "若葉 睦"
+  },
+  "titles": {
+    "zh_CN": "Mortis · 死湖吉他手",
+    "en": "Mortis · Lacus Mortis Guitarist",
+    "ja": "モーティス · 死の湖のギタリスト",
+    "zh_TW": "Mortis · 死湖吉他手"
+  },
+  "bios": {
+    "zh_CN": "月之森女子学园学生，Ave Mujica 节奏吉他手（代号 Mortis）。平日寡言内敛、习惯将真实心绪深埋心底，却总怀抱七弦电吉他默默守护身边的羁绊。可切换校园、演出与明日方舟联动服装。",
+    "en": "Student of Tsukinomori Girls' Academy and rhythm guitarist of Ave Mujica (Mortis). Quiet and reserved, she buries her feelings deep inside while watching over those she cherishes. Switch between School, Stage, and Arknights Collab outfits.",
+    "ja": "月ノ森女子学園の生徒にして、Ave Mujicaのギター担当「モーティス」。口数少なく本心を胸の奥に秘めるが、七弦ギターを抱えて大切な絆を静かに見守り続ける。学園・ライブ・コラボ衣装を切替可能。",
+    "zh_TW": "月之森女子學園學生，Ave Mujica 節奏吉他手（代號 Mortis）。平日寡言內斂、習慣將真實心緒深埋心底，卻總懷抱七弦電吉他默默守護身邊的羈絆。可切換校園、演出與明日方舟聯動服裝。"
+  },
+  "accent_color": "#7dd89c",
+  "secondary_color": "#e85d8a",
+  "vfx_theme": "moonlit_lace",
+  "assets": {
+    "portrait_half": "res://assets/characters/mutsumi/school/half.png",
+    "avatars": {
+      "neutral": "res://assets/characters/mutsumi/school/avatar_neutral.png",
+      "confident": "res://assets/characters/mutsumi/school/avatar_confident.png",
+      "sweat": "res://assets/characters/mutsumi/school/avatar_sweat.png"
+    },
+    "animations": {
+      "half_blink": [
+        "res://assets/characters/mutsumi/school/half_blink_1.png",
+        "res://assets/characters/mutsumi/school/half_blink_2.png"
+      ],
+      "half_action": [
+        "res://assets/characters/mutsumi/school/half_act_0.png",
+        "res://assets/characters/mutsumi/school/half_act_1.png",
+        "res://assets/characters/mutsumi/school/half_act_2.png",
+        "res://assets/characters/mutsumi/school/half_act_3.png",
+        "res://assets/characters/mutsumi/school/half_act_4.png"
+      ],
+      "avatar_blink": "res://assets/characters/mutsumi/school/avatar_blink.png",
+      "avatar_action": [
+        "res://assets/characters/mutsumi/school/avatar_act_1.png",
+        "res://assets/characters/mutsumi/school/avatar_act_2.png"
+      ],
+      "avatar_expr_alts": {
+        "confident": "res://assets/characters/mutsumi/school/avatar_confident_2.png",
+        "sweat": "res://assets/characters/mutsumi/school/avatar_sweat_2.png"
+      }
+    }
+  },
+  "skins": [
+    {
+      "id": "school",
+      "names": {
+        "zh_CN": "校园",
+        "en": "School",
+        "ja": "学園",
+        "zh_TW": "校園"
+      },
+      "titles": {
+        "zh_CN": "月之森学园 · 沉默吉他手",
+        "en": "Tsukinomori · Quiet Guitarist",
+        "ja": "月ノ森学園 · 寡黙なギタリスト",
+        "zh_TW": "月之森學園 · 沉默吉他手"
+      },
+      "bios": {
+        "zh_CN": "身着月之森女子学园水手服的若叶睦。平日寡言少语、将温柔与不安深藏心底，却总怀抱标志性的绯红七弦电吉他，以沉静笃定的节奏默默陪伴在重要之人身旁。",
+        "en": "Mutsumi Wakaba in her Tsukinomori Girls' Academy sailor uniform. Soft-spoken and reserved, she keeps her feelings tucked away while cradling her crimson 7-string guitar and quietly standing by those she cares for.",
+        "ja": "月ノ森女子学園のセーラー服姿の若葉睦。言葉少なで繊細な心を奥に秘めながら、愛用の深紅の七弦ギターを抱えて大切な人の傍に静かに寄り添う。",
+        "zh_TW": "身著月之森女子學園水手服的若葉睦。平日寡言少語、將溫柔與不安深藏心底，卻總懷抱標誌性的緋紅七弦電吉他，以沉靜篤定的節奏默默陪伴在重要之人身旁。"
+      },
+      "accent_color": "#7dd89c",
+      "secondary_color": "#e85d8a",
+      "vfx_theme": "moonlit_lace",
+      "assets": {
+        "portrait_half": "res://assets/characters/mutsumi/school/half.png",
+        "avatars": {
+          "neutral": "res://assets/characters/mutsumi/school/avatar_neutral.png",
+          "confident": "res://assets/characters/mutsumi/school/avatar_confident.png",
+          "sweat": "res://assets/characters/mutsumi/school/avatar_sweat.png"
+        },
+        "animations": {
+          "half_blink": [
+            "res://assets/characters/mutsumi/school/half_blink_1.png",
+            "res://assets/characters/mutsumi/school/half_blink_2.png"
+          ],
+          "half_action": [
+            "res://assets/characters/mutsumi/school/half_act_0.png",
+            "res://assets/characters/mutsumi/school/half_act_1.png",
+            "res://assets/characters/mutsumi/school/half_act_2.png",
+            "res://assets/characters/mutsumi/school/half_act_3.png",
+            "res://assets/characters/mutsumi/school/half_act_4.png"
+          ],
+          "avatar_blink": "res://assets/characters/mutsumi/school/avatar_blink.png",
+          "avatar_action": [
+            "res://assets/characters/mutsumi/school/avatar_act_1.png",
+            "res://assets/characters/mutsumi/school/avatar_act_2.png"
+          ],
+          "avatar_expr_alts": {
+            "confident": "res://assets/characters/mutsumi/school/avatar_confident_2.png",
+            "sweat": "res://assets/characters/mutsumi/school/avatar_sweat_2.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "stage",
+      "names": {
+        "zh_CN": "演出",
+        "en": "Stage",
+        "ja": "ライブ",
+        "zh_TW": "演出"
+      },
+      "titles": {
+        "zh_CN": "Ave Mujica · Mortis",
+        "en": "Ave Mujica · Mortis",
+        "ja": "Ave Mujica · モーティス",
+        "zh_TW": "Ave Mujica · Mortis"
+      },
+      "bios": {
+        "zh_CN": "Ave Mujica 节奏吉他手「Mortis」，代号取自月球「死湖（Lacus Mortis）」。红黑金绣披肩与雏菊假面之下，沉重而精准的七弦低音构筑起假面舞会的基石，在牌桌上亦不动声色地锁死胜局。",
+        "en": "Rhythm guitarist 'Mortis' of Ave Mujica, named after the Moon's Lacus Mortis. Beneath her crimson-and-gold capelet, heavy, precise guitar chords anchor the masquerade—and quietly seal the table's fate.",
+        "ja": "Ave Mujicaのギター担当「モーティス」。その名は月の「死の湖」に由来する。深紅と金刺繍のケープを纏い、重厚で揺るぎない弦音のように静謐な打ち筋で勝機を掴む。",
+        "zh_TW": "Ave Mujica 節奏吉他手「Mortis」，代號取自月球「死湖（Lacus Mortis）」。紅黑金繡披肩與雛菊假面之下，沉重而精準的七弦低音構築起假面舞會的基石，在牌桌上亦不動聲色地鎖死勝局。"
+      },
+      "accent_color": "#e0485a",
+      "secondary_color": "#f0c45a",
+      "vfx_theme": "moonlit_lace",
+      "assets": {
+        "portrait_half": "res://assets/characters/mutsumi/stage/half.png",
+        "avatars": {
+          "neutral": "res://assets/characters/mutsumi/stage/avatar_neutral.png",
+          "confident": "res://assets/characters/mutsumi/stage/avatar_confident.png",
+          "sweat": "res://assets/characters/mutsumi/stage/avatar_sweat.png"
+        },
+        "animations": {
+          "half_blink": [
+            "res://assets/characters/mutsumi/stage/half_blink_1.png",
+            "res://assets/characters/mutsumi/stage/half_blink_2.png"
+          ],
+          "half_action": [
+            "res://assets/characters/mutsumi/stage/half_act_0.png",
+            "res://assets/characters/mutsumi/stage/half_act_1.png",
+            "res://assets/characters/mutsumi/stage/half_act_2.png",
+            "res://assets/characters/mutsumi/stage/half_act_3.png",
+            "res://assets/characters/mutsumi/stage/half_act_4.png"
+          ],
+          "avatar_blink": "res://assets/characters/mutsumi/stage/avatar_blink.png",
+          "avatar_action": [
+            "res://assets/characters/mutsumi/stage/avatar_act_1.png",
+            "res://assets/characters/mutsumi/stage/avatar_act_2.png"
+          ],
+          "avatar_expr_alts": {
+            "confident": "res://assets/characters/mutsumi/stage/avatar_confident_2.png",
+            "sweat": "res://assets/characters/mutsumi/stage/avatar_sweat_2.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "collab",
+      "names": {
+        "zh_CN": "联动",
+        "en": "Collab",
+        "ja": "コラボ",
+        "zh_TW": "聯動"
+      },
+      "titles": {
+        "zh_CN": "明日方舟联动 · 无忧梦呓",
+        "en": "Arknights Collab · Somniloquium",
+        "ja": "アークナイツコラボ · 無憂夢囈",
+        "zh_TW": "明日方舟聯動 · 無憂夢囈"
+      },
+      "bios": {
+        "zh_CN": "《明日方舟》× Ave Mujica 联动 SideStory「无忧梦呓」特别装束。踏入双月城堡的梦境化装舞会，化身为五星特种「傀儡师」人偶干员 Mortis——即便身陷重重幻影与凋亡之影，也会以替身与弦音守护重要之人。",
+        "en": "Arknights × Ave Mujica 'Somniloquium Serenum' collaboration outfit. Stepping into the Twin-Moon Castle's dream masquerade as a 5-Star Dollkeeper Specialist, Mortis shifts between phantom doubles to quietly protect those she holds dear.",
+        "ja": "『アークナイツ』× Ave Mujica コラボ「無憂夢囈」特別衣装。双月の城の夢幻舞踏会にて★5特殊「傀儡師」オペレーター・モーティスとなり、身代わりと幻影の狭間で大切な人々を守り抜く。",
+        "zh_TW": "《明日方舟》× Ave Mujica 聯動 SideStory「無憂夢囈」特別裝束。踏入雙月城堡的夢境化裝舞會，化身為五星特種「傀儡師」人偶幹員 Mortis——即便身陷重重幻影與凋亡之影，也會以替身與弦音守護重要之人。"
+      },
+      "accent_color": "#b47aff",
+      "secondary_color": "#6be5c2",
+      "vfx_theme": "moonlit_lace",
+      "assets": {
+        "portrait_half": "res://assets/characters/mutsumi/collab/half.png",
+        "avatars": {
+          "neutral": "res://assets/characters/mutsumi/collab/avatar_neutral.png",
+          "confident": "res://assets/characters/mutsumi/collab/avatar_confident.png",
+          "sweat": "res://assets/characters/mutsumi/collab/avatar_sweat.png"
+        },
+        "animations": {
+          "half_blink": [
+            "res://assets/characters/mutsumi/collab/half_blink_1.png",
+            "res://assets/characters/mutsumi/collab/half_blink_2.png"
+          ],
+          "half_action": [
+            "res://assets/characters/mutsumi/collab/half_act_0.png",
+            "res://assets/characters/mutsumi/collab/half_act_1.png",
+            "res://assets/characters/mutsumi/collab/half_act_2.png",
+            "res://assets/characters/mutsumi/collab/half_act_3.png",
+            "res://assets/characters/mutsumi/collab/half_act_4.png"
+          ],
+          "avatar_blink": "res://assets/characters/mutsumi/collab/avatar_blink.png",
+          "avatar_action": [
+            "res://assets/characters/mutsumi/collab/avatar_act_1.png",
+            "res://assets/characters/mutsumi/collab/avatar_act_2.png"
+          ],
+          "avatar_expr_alts": {
+            "confident": "res://assets/characters/mutsumi/collab/avatar_confident_2.png",
+            "sweat": "res://assets/characters/mutsumi/collab/avatar_sweat_2.png"
+          }
+        }
+      }
+    }
+  ],
+  "ai_profile": {
+    "call_tendency": 0.28,
+    "defense_bias": 0.78,
+    "flush_weight": 0.45,
+    "dama_bias": 0.55,
+    "riichi_aggression": 0.58
+  },
+  "lines": {
+    "riichi": {
+      "zh_CN": "……立直。弦音已经调好了。",
+      "en": "...Riichi. The strings are tuned.",
+      "ja": "……リーチ。弦はもう、合わせたから。",
+      "zh_TW": "……立直。弦音已經調好了。"
+    },
+    "ron": {
+      "zh_CN": "荣和。……这一拍，落下了。",
+      "en": "Ron. ...That was the final beat.",
+      "ja": "ロン。……これで、終わり。",
+      "zh_TW": "榮和。……這一拍，落下了。"
+    },
+    "tsumo": {
+      "zh_CN": "自摸。……是我一直在等的牌。",
+      "en": "Tsumo. ...The tile I was waiting for.",
+      "ja": "ツモ。……ずっと待ってた牌。",
+      "zh_TW": "自摸。……是我一直在等的牌。"
+    },
+    "pon": {
+      "zh_CN": "碰。……给我。",
+      "en": "Pon. ...I'll take that.",
+      "ja": "ポン。……もらう。",
+      "zh_TW": "碰。……給我。"
+    },
+    "chi": {
+      "zh_CN": "吃。……接上了。",
+      "en": "Chi. ...Connected.",
+      "ja": "チー。……繋ぐ。",
+      "zh_TW": "吃。……接上了。"
+    },
+    "kan": {
+      "zh_CN": "杠。……声音，再重一点。",
+      "en": "Kan. ...A heavier chord.",
+      "ja": "カン。……もう少し、深く。",
+      "zh_TW": "槓。……聲音，再重一點。"
+    },
+    "deal_in": {
+      "zh_CN": "……对不起，是我没看清。",
+      "en": "...Sorry. I misread it.",
+      "ja": "……ごめん、見誤った。",
+      "zh_TW": "……對不起，是我沒看清。"
+    }
+  },
+  "voices": {}
+}
