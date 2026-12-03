@@ -140,9 +140,16 @@ func trigger_action() -> void:
 		_seq_frames.clear()
 		_seq_durs.clear()
 		var af := profile.half_action_frames
+		var durs := profile.half_action_durs
+		var is_dense := af.size() > 5
 		for i in range(af.size()):
 			_seq_frames.append(af[i])
-			_seq_durs.append(0.30 if i == 2 else (0.14 if i == 1 else 0.10))
+			if i < durs.size() and durs[i] > 0.0:
+				_seq_durs.append(durs[i])
+			elif is_dense:
+				_seq_durs.append(0.075)
+			else:
+				_seq_durs.append(0.30 if i == 2 else (0.14 if i == 1 else 0.10))
 		_start_sequence()
 	else:
 		if expression != "neutral" or profile.avatar_action_frames.is_empty():
@@ -150,12 +157,20 @@ func trigger_action() -> void:
 		_state = State.ACTION
 		_seq_frames.clear()
 		_seq_durs.clear()
+		var af := profile.avatar_action_frames
+		var durs := profile.avatar_action_durs
 		if profile.avatar_action_lead_in != null:
 			_seq_frames.append(profile.avatar_action_lead_in)
 			_seq_durs.append(0.09)
-		for i in range(profile.avatar_action_frames.size()):
-			_seq_frames.append(profile.avatar_action_frames[i])
-			_seq_durs.append(0.24 if i == 0 else 0.18)
+		var is_dense := af.size() > 3
+		for i in range(af.size()):
+			_seq_frames.append(af[i])
+			if i < durs.size() and durs[i] > 0.0:
+				_seq_durs.append(durs[i])
+			elif is_dense:
+				_seq_durs.append(0.085)
+			else:
+				_seq_durs.append(0.24 if i == 0 else 0.18)
 		if profile.avatar_action_lead_out != null:
 			_seq_frames.append(profile.avatar_action_lead_out)
 			_seq_durs.append(0.09)
@@ -204,7 +219,8 @@ func _start_sequence() -> void:
 	_step_timer = _seq_durs[0]
 	texture = _seq_frames[0]
 	if _state == State.ACTION and prev_tex != null:
-		_play_crossfade(prev_tex, 0.055, 1.0)
+		var fade_dur := 0.025 if _seq_frames.size() > 5 else 0.055
+		_play_crossfade(prev_tex, fade_dur, 1.0)
 
 func _apply_base_texture() -> void:
 	if profile == null:
@@ -243,7 +259,8 @@ func _process(delta: float) -> void:
 				_step_timer = _seq_durs[_step_idx]
 				texture = _seq_frames[_step_idx]
 			if was_action and prev_tex != null and prev_tex != texture:
-				_play_crossfade(prev_tex, 0.055, 1.0)
+				var fade_dur := 0.025 if _seq_frames.size() > 5 else 0.055
+				_play_crossfade(prev_tex, fade_dur, 1.0)
 		return
 
 	# Idle timers for natural blink & periodic signature pose

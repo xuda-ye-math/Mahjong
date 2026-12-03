@@ -110,11 +110,13 @@ func _load_visual_bundle(asset_map: Dictionary, folder_path: String) -> Dictiona
 		"avatars": {},
 		"half_blink_frames": [] as Array[Texture2D],
 		"half_action_frames": [] as Array[Texture2D],
+		"half_action_durs": [] as Array[float],
 		"avatar_blink_half_tex": null,
 		"avatar_blink_tex": null,
 		"avatar_action_lead_in": null,
 		"avatar_action_frames": [] as Array[Texture2D],
 		"avatar_action_lead_out": null,
+		"avatar_action_durs": [] as Array[float],
 		"avatar_expr_alts": {},
 	}
 	var half_path := _resolve_asset_path(str(asset_map.get("portrait_half", "")), folder_path)
@@ -137,17 +139,24 @@ func _load_visual_bundle(asset_map: Dictionary, folder_path: String) -> Dictiona
 			var t := _load_texture(_resolve_asset_path(str(rel), folder_path))
 			if t != null:
 				bundle["half_action_frames"].append(t)
+		for d in anim_map.get("half_action_durs", []):
+			bundle["half_action_durs"].append(float(d))
 		var ab_path := _resolve_asset_path(str(anim_map.get("avatar_blink", "")), folder_path)
 		bundle["avatar_blink_tex"] = _load_texture(ab_path)
+		var raw_av_act = anim_map.get("avatar_action", [])
+		var explicit_av_seq: bool = (typeof(raw_av_act) == TYPE_ARRAY and raw_av_act.size() > 2)
 		if ab_path != "":
 			var av_dir := ab_path.get_base_dir()
 			bundle["avatar_blink_half_tex"] = _load_texture("%s/avatar_blink_1.png" % av_dir)
-			bundle["avatar_action_lead_in"] = _load_texture("%s/avatar_act_0.png" % av_dir)
-			bundle["avatar_action_lead_out"] = _load_texture("%s/avatar_act_3.png" % av_dir)
-		for rel in anim_map.get("avatar_action", []):
+			if not explicit_av_seq:
+				bundle["avatar_action_lead_in"] = _load_texture("%s/avatar_act_0.png" % av_dir)
+				bundle["avatar_action_lead_out"] = _load_texture("%s/avatar_act_3.png" % av_dir)
+		for rel in raw_av_act:
 			var t := _load_texture(_resolve_asset_path(str(rel), folder_path))
 			if t != null:
 				bundle["avatar_action_frames"].append(t)
+		for d in anim_map.get("avatar_action_durs", []):
+			bundle["avatar_action_durs"].append(float(d))
 		var alt_map = anim_map.get("avatar_expr_alts", {})
 		if typeof(alt_map) == TYPE_DICTIONARY:
 			for k in alt_map.keys():
@@ -161,11 +170,13 @@ func _apply_visual_bundle(p: CharacterProfile, b: Dictionary) -> void:
 	p.avatars = b["avatars"]
 	p.half_blink_frames = b["half_blink_frames"]
 	p.half_action_frames = b["half_action_frames"]
+	p.half_action_durs = b["half_action_durs"]
 	p.avatar_blink_half_tex = b["avatar_blink_half_tex"]
 	p.avatar_blink_tex = b["avatar_blink_tex"]
 	p.avatar_action_lead_in = b["avatar_action_lead_in"]
 	p.avatar_action_frames = b["avatar_action_frames"]
 	p.avatar_action_lead_out = b["avatar_action_lead_out"]
+	p.avatar_action_durs = b["avatar_action_durs"]
 	p.avatar_expr_alts = b["avatar_expr_alts"]
 
 func _load_character_manifest(manifest_path: String, folder_path: String) -> CharacterProfile:
@@ -214,11 +225,13 @@ func _load_character_manifest(manifest_path: String, folder_path: String) -> Cha
 				"avatars": sk_bundle["avatars"],
 				"half_blink_frames": sk_bundle["half_blink_frames"],
 				"half_action_frames": sk_bundle["half_action_frames"],
+				"half_action_durs": sk_bundle["half_action_durs"],
 				"avatar_blink_half_tex": sk_bundle["avatar_blink_half_tex"],
 				"avatar_blink_tex": sk_bundle["avatar_blink_tex"],
 				"avatar_action_lead_in": sk_bundle["avatar_action_lead_in"],
 				"avatar_action_frames": sk_bundle["avatar_action_frames"],
 				"avatar_action_lead_out": sk_bundle["avatar_action_lead_out"],
+				"avatar_action_durs": sk_bundle["avatar_action_durs"],
 				"avatar_expr_alts": sk_bundle["avatar_expr_alts"],
 			}
 			p.skins.append(sk_entry)

@@ -82,14 +82,15 @@ func _build_ui() -> void:
 	vb.add_child(detail_row)
 
 	_portrait_frame = PanelContainer.new()
-	_portrait_frame.custom_minimum_size = Vector2(236, 260)
+	_portrait_frame.custom_minimum_size = Vector2(260, 260)
+	_portrait_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_portrait_frame.clip_contents = true
-	_portrait_frame.add_theme_stylebox_override("panel", NeonStyle.panel(NeonStyle.NEON_AMBER, Color("#0b101d"), 2, 4))
+	_portrait_frame.add_theme_stylebox_override("panel", NeonStyle.panel(NeonStyle.NEON_AMBER, Color("#0b101d"), 2, 2))
 	detail_row.add_child(_portrait_frame)
 
 	_portrait_rect = AnimatedPortrait.new()
-	_portrait_rect.custom_minimum_size = Vector2(228, 252)
+	_portrait_rect.custom_minimum_size = Vector2(256, 256)
 	_portrait_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_portrait_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -200,7 +201,7 @@ func _build_ui() -> void:
 			_selected_skin_id = Settings.get_character_skin(cid)
 			_apply_selection()
 			_play_select_fx(cid, _selected_skin_id)
-			_scroll_to_selected()
+			_scroll_to_selected(true)
 			character_confirmed.emit(cid)
 		)
 		_char_cards_box.add_child(btn)
@@ -251,6 +252,7 @@ func refresh() -> void:
 func _rebuild_skin_row(base_prof: CharacterProfile, active_skin_id: String) -> void:
 	_skin_buttons.clear()
 	for c in _skin_btns_box.get_children():
+		_skin_btns_box.remove_child(c)
 		c.queue_free()
 	if base_prof == null or not base_prof.has_skins():
 		_skin_row.visible = false
@@ -283,7 +285,7 @@ func _apply_selection() -> void:
 		var changed := (_portrait_rect.profile != prof or _portrait_rect.texture != prof.portrait_half)
 		if changed:
 			_portrait_rect.setup(prof, "half")
-		_portrait_frame.add_theme_stylebox_override("panel", NeonStyle.panel(prof.accent_color, Color("#0b101d"), 2, 4))
+		_portrait_frame.add_theme_stylebox_override("panel", NeonStyle.panel(prof.accent_color, Color("#0b101d"), 2, 2))
 		_char_name_lbl.text = prof.get_display_name()
 		_char_name_lbl.add_theme_color_override("font_color", prof.accent_color)
 		_char_title_lbl.text = prof.get_title()
@@ -314,7 +316,7 @@ func _play_select_fx(char_id: String, skin_id: String = "") -> void:
 			break
 	_portrait_rect.trigger_action()
 	if _vfx_target != null:
-		_vfx_target.spawn_themed_burst(Vector2(240, 220), prof.vfx_theme, prof.accent_color, prof.secondary_color, 20, 145.0)
+		_vfx_target.spawn_themed_burst(Vector2(246, 206), prof.vfx_theme, prof.accent_color, prof.secondary_color, 20, 145.0)
 
 func _build_horizontal_slider() -> HSlider:
 	var sl := HSlider.new()
@@ -392,20 +394,23 @@ func _sync_slider_range() -> void:
 	var total_w := _char_cards_box.get_combined_minimum_size().x
 	var view_w := _char_scroll.size.x
 	var max_scroll := maxf(0.0, total_w - view_w)
+	_syncing_slider = true
 	_char_slider.max_value = maxf(1.0, max_scroll)
 	_char_slider.editable = max_scroll > 1.0
 	var cur := clampf(float(_char_scroll.scroll_horizontal), 0.0, _char_slider.max_value)
-	_syncing_slider = true
 	_char_slider.set_value_no_signal(cur)
 	_syncing_slider = false
 
-func _scroll_to_selected() -> void:
+func _scroll_to_selected(only_if_clipped: bool = false) -> void:
 	if not _char_buttons.has(_selected_char_id) or not is_instance_valid(_char_scroll):
 		return
 	_sync_slider_range()
 	var btn: Button = _char_buttons[_selected_char_id]
 	var view_w := _char_scroll.size.x
 	if view_w <= 1.0:
+		return
+	var cur_scroll := float(_char_scroll.scroll_horizontal)
+	if only_if_clipped and btn.position.x >= cur_scroll and (btn.position.x + btn.size.x) <= (cur_scroll + view_w):
 		return
 	var target := clampf(btn.position.x + btn.size.x * 0.5 - view_w * 0.5, 0.0, _char_slider.max_value)
 	_syncing_slider = true

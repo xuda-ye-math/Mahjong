@@ -458,8 +458,8 @@ func _build_ui() -> void:
 	add_child(_char_btn)
 
 	_char_portrait = AnimatedPortrait.new()
-	_char_portrait.position = Vector2(4, 4)
-	_char_portrait.size = Vector2(244, 244)
+	_char_portrait.position = Vector2(2, 2)
+	_char_portrait.size = Vector2(248, 248)
 	_char_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_char_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_char_btn.add_child(_char_portrait)

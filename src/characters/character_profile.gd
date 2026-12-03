@@ -28,11 +28,13 @@ var avatars: Dictionary = {} # "neutral", "confident", "sweat" (extensible: "win
 ## Optional multi-frame pixel animation textures (blinking + signature actions)
 var half_blink_frames: Array[Texture2D] = []
 var half_action_frames: Array[Texture2D] = []
+var half_action_durs: Array[float] = []
 var avatar_blink_half_tex: Texture2D = null
 var avatar_blink_tex: Texture2D = null
 var avatar_action_lead_in: Texture2D = null
 var avatar_action_frames: Array[Texture2D] = []
 var avatar_action_lead_out: Texture2D = null
+var avatar_action_durs: Array[float] = []
 var avatar_expr_alts: Dictionary = {} # "confident" -> Texture2D, "sweat" -> Texture2D
 
 ## Loaded per-character AudioStream voice clips ("riichi", "pon", "chi", "kan", "ron", "tsumo", "deal_in")
@@ -138,10 +140,12 @@ func resolve_skin(skin_id: String = "") -> CharacterProfile:
 	copy.avatars = chosen.get("avatars", avatars)
 	copy.half_blink_frames = chosen.get("half_blink_frames", half_blink_frames)
 	copy.half_action_frames = chosen.get("half_action_frames", half_action_frames)
+	copy.half_action_durs = chosen.get("half_action_durs", half_action_durs)
 	copy.avatar_blink_half_tex = chosen.get("avatar_blink_half_tex", avatar_blink_half_tex)
 	copy.avatar_blink_tex = chosen.get("avatar_blink_tex", avatar_blink_tex)
 	copy.avatar_action_lead_in = chosen.get("avatar_action_lead_in", avatar_action_lead_in)
 	copy.avatar_action_frames = chosen.get("avatar_action_frames", avatar_action_frames)
 	copy.avatar_action_lead_out = chosen.get("avatar_action_lead_out", avatar_action_lead_out)
+	copy.avatar_action_durs = chosen.get("avatar_action_durs", avatar_action_durs)
 	copy.avatar_expr_alts = chosen.get("avatar_expr_alts", avatar_expr_alts)
 	return copy

@@ -39,12 +39,49 @@
         "res://assets/characters/mutsumi/school/half_act_1.png",
         "res://assets/characters/mutsumi/school/half_act_2.png",
         "res://assets/characters/mutsumi/school/half_act_3.png",
-        "res://assets/characters/mutsumi/school/half_act_4.png"
+        "res://assets/characters/mutsumi/school/half_act_4.png",
+        "res://assets/characters/mutsumi/school/half_act_5.png",
+        "res://assets/characters/mutsumi/school/half_act_6.png",
+        "res://assets/characters/mutsumi/school/half_act_7.png",
+        "res://assets/characters/mutsumi/school/half_act_8.png",
+        "res://assets/characters/mutsumi/school/half_act_9.png",
+        "res://assets/characters/mutsumi/school/half_act_10.png",
+        "res://assets/characters/mutsumi/school/half_act_11.png"
+      ],
+      "half_action_durs": [
+        0.065,
+        0.065,
+        0.06,
+        0.065,
+        0.075,
+        0.085,
+        0.085,
+        0.075,
+        0.07,
+        0.065,
+        0.06,
+        0.055
       ],
       "avatar_blink": "res://assets/characters/mutsumi/school/avatar_blink.png",
       "avatar_action": [
+        "res://assets/characters/mutsumi/school/avatar_act_0.png",
         "res://assets/characters/mutsumi/school/avatar_act_1.png",
-        "res://assets/characters/mutsumi/school/avatar_act_2.png"
+        "res://assets/characters/mutsumi/school/avatar_act_2.png",
+        "res://assets/characters/mutsumi/school/avatar_act_3.png",
+        "res://assets/characters/mutsumi/school/avatar_act_4.png",
+        "res://assets/characters/mutsumi/school/avatar_act_5.png",
+        "res://assets/characters/mutsumi/school/avatar_act_6.png",
+        "res://assets/characters/mutsumi/school/avatar_act_7.png"
+      ],
+      "avatar_action_durs": [
+        0.07,
+        0.075,
+        0.085,
+        0.1,
+        0.095,
+        0.085,
+        0.075,
+        0.065
       ],
       "avatar_expr_alts": {
         "confident": "res://assets/characters/mutsumi/school/avatar_confident_2.png",
@@ -93,12 +130,49 @@
             "res://assets/characters/mutsumi/school/half_act_1.png",
             "res://assets/characters/mutsumi/school/half_act_2.png",
             "res://assets/characters/mutsumi/school/half_act_3.png",
-            "res://assets/characters/mutsumi/school/half_act_4.png"
+            "res://assets/characters/mutsumi/school/half_act_4.png",
+            "res://assets/characters/mutsumi/school/half_act_5.png",
+            "res://assets/characters/mutsumi/school/half_act_6.png",
+            "res://assets/characters/mutsumi/school/half_act_7.png",
+            "res://assets/characters/mutsumi/school/half_act_8.png",
+            "res://assets/characters/mutsumi/school/half_act_9.png",
+            "res://assets/characters/mutsumi/school/half_act_10.png",
+            "res://assets/characters/mutsumi/school/half_act_11.png"
+          ],
+          "half_action_durs": [
+            0.065,
+            0.065,
+            0.06,
+            0.065,
+            0.075,
+            0.085,
+            0.085,
+            0.075,
+            0.07,
+            0.065,
+            0.06,
+            0.055
           ],
           "avatar_blink": "res://assets/characters/mutsumi/school/avatar_blink.png",
           "avatar_action": [
+            "res://assets/characters/mutsumi/school/avatar_act_0.png",
             "res://assets/characters/mutsumi/school/avatar_act_1.png",
-            "res://assets/characters/mutsumi/school/avatar_act_2.png"
+            "res://assets/characters/mutsumi/school/avatar_act_2.png",
+            "res://assets/characters/mutsumi/school/avatar_act_3.png",
+            "res://assets/characters/mutsumi/school/avatar_act_4.png",
+            "res://assets/characters/mutsumi/school/avatar_act_5.png",
+            "res://assets/characters/mutsumi/school/avatar_act_6.png",
+            "res://assets/characters/mutsumi/school/avatar_act_7.png"
+          ],
+          "avatar_action_durs": [
+            0.07,
+            0.075,
+            0.085,
+            0.1,
+            0.095,
+            0.085,
+            0.075,
+            0.065
           ],
           "avatar_expr_alts": {
             "confident": "res://assets/characters/mutsumi/school/avatar_confident_2.png",
@@ -147,12 +221,49 @@
             "res://assets/characters/mutsumi/stage/half_act_1.png",
             "res://assets/characters/mutsumi/stage/half_act_2.png",
             "res://assets/characters/mutsumi/stage/half_act_3.png",
-            "res://assets/characters/mutsumi/stage/half_act_4.png"
+            "res://assets/characters/mutsumi/stage/half_act_4.png",
+            "res://assets/characters/mutsumi/stage/half_act_5.png",
+            "res://assets/characters/mutsumi/stage/half_act_6.png",
+            "res://assets/characters/mutsumi/stage/half_act_7.png",
+            "res://assets/characters/mutsumi/stage/half_act_8.png",
+            "res://assets/characters/mutsumi/stage/half_act_9.png",
+            "res://assets/characters/mutsumi/stage/half_act_10.png",
+            "res://assets/characters/mutsumi/stage/half_act_11.png"
+          ],
+          "half_action_durs": [
+            0.065,
+            0.065,
+            0.065,
+            0.07,
+            0.08,
+            0.085,
+            0.085,
+            0.075,
+            0.07,
+            0.065,
+            0.06,
+            0.055
           ],
           "avatar_blink": "res://assets/characters/mutsumi/stage/avatar_blink.png",
           "avatar_action": [
+            "res://assets/characters/mutsumi/stage/avatar_act_0.png",
             "res://assets/characters/mutsumi/stage/avatar_act_1.png",
-            "res://assets/characters/mutsumi/stage/avatar_act_2.png"
+            "res://assets/characters/mutsumi/stage/avatar_act_2.png",
+            "res://assets/characters/mutsumi/stage/avatar_act_3.png",
+            "res://assets/characters/mutsumi/stage/avatar_act_4.png",
+            "res://assets/characters/mutsumi/stage/avatar_act_5.png",
+            "res://assets/characters/mutsumi/stage/avatar_act_6.png",
+            "res://assets/characters/mutsumi/stage/avatar_act_7.png"
+          ],
+          "avatar_action_durs": [
+            0.07,
+            0.075,
+            0.085,
+            0.1,
+            0.095,
+            0.085,
+            0.075,
+            0.065
           ],
           "avatar_expr_alts": {
             "confident": "res://assets/characters/mutsumi/stage/avatar_confident_2.png",
@@ -201,12 +312,49 @@
             "res://assets/characters/mutsumi/collab/half_act_1.png",
             "res://assets/characters/mutsumi/collab/half_act_2.png",
             "res://assets/characters/mutsumi/collab/half_act_3.png",
-            "res://assets/characters/mutsumi/collab/half_act_4.png"
+            "res://assets/characters/mutsumi/collab/half_act_4.png",
+            "res://assets/characters/mutsumi/collab/half_act_5.png",
+            "res://assets/characters/mutsumi/collab/half_act_6.png",
+            "res://assets/characters/mutsumi/collab/half_act_7.png",
+            "res://assets/characters/mutsumi/collab/half_act_8.png",
+            "res://assets/characters/mutsumi/collab/half_act_9.png",
+            "res://assets/characters/mutsumi/collab/half_act_10.png",
+            "res://assets/characters/mutsumi/collab/half_act_11.png"
+          ],
+          "half_action_durs": [
+            0.065,
+            0.065,
+            0.065,
+            0.07,
+            0.08,
+            0.085,
+            0.085,
+            0.075,
+            0.07,
+            0.065,
+            0.06,
+            0.055
           ],
           "avatar_blink": "res://assets/characters/mutsumi/collab/avatar_blink.png",
           "avatar_action": [
+            "res://assets/characters/mutsumi/collab/avatar_act_0.png",
             "res://assets/characters/mutsumi/collab/avatar_act_1.png",
-            "res://assets/characters/mutsumi/collab/avatar_act_2.png"
+            "res://assets/characters/mutsumi/collab/avatar_act_2.png",
+            "res://assets/characters/mutsumi/collab/avatar_act_3.png",
+            "res://assets/characters/mutsumi/collab/avatar_act_4.png",
+            "res://assets/characters/mutsumi/collab/avatar_act_5.png",
+            "res://assets/characters/mutsumi/collab/avatar_act_6.png",
+            "res://assets/characters/mutsumi/collab/avatar_act_7.png"
+          ],
+          "avatar_action_durs": [
+            0.07,
+            0.075,
+            0.085,
+            0.1,
+            0.095,
+            0.085,
+            0.075,
+            0.065
           ],
           "avatar_expr_alts": {
             "confident": "res://assets/characters/mutsumi/collab/avatar_confident_2.png",

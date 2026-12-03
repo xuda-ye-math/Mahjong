@@ -42,8 +42,26 @@ func _ready() -> void:
 	if mutsumi == null or mutsumi.skins.size() != 3 or m_sch == null or m_stg == null or m_col == null or m_sch.portrait_half == m_stg.portrait_half or m_stg.portrait_half == m_col.portrait_half or m_col.get_full_spec() != "mutsumi:collab":
 		printerr("[FAIL] Mutsumi 3-skin resolution check failed")
 		errs += 1
+	elif m_sch.half_action_frames.size() != 12 or m_stg.half_action_frames.size() != 12 or m_col.half_action_frames.size() != 12 or m_sch.avatar_action_frames.size() != 8 or m_stg.avatar_action_frames.size() != 8 or m_col.avatar_action_frames.size() != 8 or m_sch.avatar_action_lead_out != null or m_stg.avatar_action_lead_out != null or m_col.avatar_action_lead_out != null:
+		printerr("[FAIL] Mutsumi 3-skin multi-keyframe animation check failed")
+		errs += 1
 	else:
-		print("  [OK] Mutsumi 3-skin resolution verified (%s / %s / %s)" % [m_sch.active_skin_id, m_stg.active_skin_id, m_col.active_skin_id])
+		print("  [OK] Mutsumi 3-skin smooth animations verified (school/stage/collab: half_act=12, av_act=8)")
+
+	# Verify all built-in character/skin half portraits are unified 256x256 square
+	for prof in chars:
+		var specs: Array[String] = []
+		if prof.has_skins():
+			for sid in prof.get_skin_ids():
+				specs.append("%s:%s" % [prof.id, sid])
+		else:
+			specs.append(prof.id)
+		for sp in specs:
+			var rp := CharacterRegistry.resolve_character(sp)
+			if rp == null or rp.portrait_half == null or rp.portrait_half.get_size() != Vector2(256, 256):
+				printerr("[FAIL] Portrait size mismatch for %s: %s" % [sp, str(rp.portrait_half.get_size() if rp and rp.portrait_half else null)])
+				errs += 1
+	print("  [OK] Verified all character/skin portraits are unified 256x256 square")
 
 	# Dynamically register a 5th custom character to verify future extensibility
 	var custom := CharacterProfile.new()
