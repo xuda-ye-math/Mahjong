@@ -811,3 +811,70 @@ static func format_ai_cand_label(cand: Dictionary, aka: bool) -> String:
 	if tid >= 0:
 		return "%s %s" % [act_txt, MahjongTile.code_of(tid, aka)]
 	return act_txt
+
+static func open_bookmark_note_dialog(parent: Control, bm: Dictionary, on_saved: Callable = Callable(), on_removed: Callable = Callable()) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+	var ov := ColorRect.new()
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.color = Color(0.02, 0.04, 0.09, 0.84)
+	ov.z_index = 95
+	ov.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(ov)
+
+	var pnl := PanelContainer.new()
+	pnl.position = Vector2(210, 128)
+	pnl.size = Vector2(540, 260)
+	pnl.add_theme_stylebox_override("panel", panel(NEON_AMBER, Color("#0b1322", 0.98), 2, 10))
+	ov.add_child(pnl)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	pnl.add_child(vb)
+
+	var hdr := Label.new()
+	hdr.text = I18n.t("bm_note_title")
+	apply_label(hdr, 14, NEON_AMBER)
+	vb.add_child(hdr)
+
+	var te := TextEdit.new()
+	te.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	te.text = str(bm.get("note", ""))
+	te.placeholder_text = I18n.t("bm_note_ph")
+	vb.add_child(te)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+
+	var cap_id := str(bm.get("id", ""))
+	var rm_b := make_button(I18n.t("bm_remove_btn"), NEON_CRIMSON, Vector2(104, 30), 12)
+	rm_b.pressed.connect(func():
+		SfxManager.play("clack")
+		StatsManager.delete_bookmark(cap_id)
+		ov.queue_free()
+		if on_removed.is_valid():
+			on_removed.call()
+	)
+	row.add_child(rm_b)
+
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sp)
+
+	var save_b := make_button(I18n.t("bm_note_save"), NEON_GREEN, Vector2(104, 30), 12)
+	save_b.pressed.connect(func():
+		SfxManager.play("clack")
+		StatsManager.update_bookmark_note(cap_id, te.text)
+		ov.queue_free()
+		if on_saved.is_valid():
+			on_saved.call()
+	)
+	row.add_child(save_b)
+
+	var cancel_b := make_button(I18n.t("menu_close"), NEON_CYAN, Vector2(84, 30), 12)
+	cancel_b.pressed.connect(func():
+		SfxManager.play("hover")
+		ov.queue_free()
+	)
+	row.add_child(cancel_b)

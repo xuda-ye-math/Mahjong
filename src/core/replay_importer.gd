@@ -36,6 +36,9 @@ static func _import_native(data: Dictionary) -> Dictionary:
 		"is_imported": true,
 		"source": "native",
 	}
+	for opt_k in ["chars", "ai_difficulty", "final_scores", "player_rank", "player_score", "match_finished", "is_lan"]:
+		if data.has(opt_k):
+			meta[opt_k] = data[opt_k]
 	return {"ok": true, "meta": meta, "events": evs}
 
 # ==================== TENHOU JSON IMPORTER ====================
@@ -258,10 +261,24 @@ static func _import_tenhou(data: Dictionary) -> Dictionary:
 					})
 				elif (ds.begins_with("m") or ds.begins_with("k")) and codes.size() >= 4:
 					var k_tid := last_disc_tid if last_disc_tid >= 0 else _alloc_tid(codes[0], used_slots)
+					var k_from := last_disc_seat if last_disc_seat >= 0 else ((cur_seat + pcount - 1) % pcount)
+					var k_htiles: Array[int] = []
+					var k_skip := false
+					var k_ct := k_tid >> 2
+					for cd in codes:
+						if not k_skip and _tenhou_code_to_type(cd) == k_ct:
+							k_skip = true
+							continue
+						k_htiles.append(_take_matching_tid(hands[cur_seat], cd, used_slots))
+					var k_all: Array[int] = [k_tid]
+					k_all.append_array(k_htiles)
 					events.append({
-						"event": "kan", "seat": cur_seat, "kan_kind": "daiminkan",
-						"tiles": [k_tid, k_tid, k_tid, k_tid], "dora_indicators": dora_ind.duplicate(),
+						"event": "daiminkan", "seat": cur_seat,
+						"from": k_from, "called_tile": k_tid, "tiles": k_all,
 					})
+					var d_oi: int = disc_idx[cur_seat]
+					if d_oi < (discs[cur_seat] as Array).size() and typeof((discs[cur_seat] as Array)[d_oi]) != TYPE_STRING and int((discs[cur_seat] as Array)[d_oi]) == 0:
+						disc_idx[cur_seat] = d_oi + 1
 					continue
 			else:
 				var d_code := int(d_item)
@@ -299,14 +316,29 @@ static func _import_tenhou(data: Dictionary) -> Dictionary:
 				elif os.begins_with("a") or os.begins_with("k"):
 					var kcodes := _extract_two_digit_codes(os)
 					var kkind := "ankan" if os.begins_with("a") else "shouminkan"
-					var ktid := _alloc_tid(kcodes[0], used_slots) if not kcodes.is_empty() else 0
+					var k_all_tids: Array[int] = []
+					if kkind == "ankan":
+						for kcd in kcodes:
+							k_all_tids.append(_take_matching_tid(hands[cur_seat], kcd, used_slots))
+					elif not kcodes.is_empty():
+						var kt4 := _take_matching_tid(hands[cur_seat], kcodes[-1], used_slots)
+						k_all_tids = [kt4, kt4, kt4, kt4]
+					if k_all_tids.is_empty():
+						var fallback_kt := _alloc_tid(kcodes[0], used_slots) if not kcodes.is_empty() else 0
+						k_all_tids = [fallback_kt, fallback_kt, fallback_kt, fallback_kt]
 					events.append({
 						"event": "kan", "seat": cur_seat, "kan_kind": kkind,
-						"tiles": [ktid, ktid, ktid, ktid], "dora_indicators": dora_ind.duplicate(),
+						"tiles": k_all_tids, "dora_indicators": dora_ind.duplicate(),
 					})
+					continue
+				elif os.begins_with("n"):
+					var n_tid := _take_matching_tid(hands[cur_seat], 44, used_slots)
+					events.append({"event": "kita", "seat": cur_seat, "tile": n_tid})
 					continue
 			else:
 				var o_code := int(o_item)
+				if o_code == 0:
+					continue
 				if o_code == 60:
 					is_tsumogiri = true
 					disc_tid = drawn_tid

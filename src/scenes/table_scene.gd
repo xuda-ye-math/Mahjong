@@ -80,6 +80,7 @@ var _train_ai_btn: Button
 var _train_undo_btn: Button
 var _train_hands_btn: Button
 var _train_wall_btn: Button
+var _train_save_bm_btn: Button
 var _train_bookmark_layer: Control
 var _train_claim_bar: VBoxContainer
 var _train_ai_panel: PanelContainer
@@ -122,7 +123,20 @@ func _ready() -> void:
 		_training_show_wall = Settings.training_show_wall
 	_local_seat = GameSession.local_seat if _is_lan_match else 0
 
+	var has_bm_resume := (not _is_lan_match) and _is_training_mode and (not GameSession.pending_training_snapshot.is_empty())
+	if has_bm_resume:
+		_local_seat = GameSession.pending_training_local_seat
 	seat_chars = GameSession.build_seat_characters()
+	if has_bm_resume and not GameSession.pending_training_chars.is_empty():
+		var bm_chars: Array = GameSession.pending_training_chars
+		var pcount_bm := seat_chars.size()
+		for i in range(mini(pcount_bm, bm_chars.size())):
+			if typeof(bm_chars[i]) == TYPE_DICTIONARY:
+				var cid := str(bm_chars[i].get("id", ""))
+				if cid != "":
+					var prof := CharacterRegistry.resolve_character(cid, Settings.get_character_skin(cid))
+					if prof != null:
+						seat_chars[i] = prof
 	difficulty = GameSession.ai_difficulty
 
 	if _is_lan_client:
@@ -147,6 +161,8 @@ func _ready() -> void:
 		engine.dead_wall.resize(14)
 		engine.dead_wall.fill(-1)
 		BgmManager.play_track("match", 0.5)
+	elif has_bm_resume:
+		_start_from_pending_bookmark()
 	else:
 		_start_new_match()
 		if _is_lan_host:
@@ -173,7 +189,7 @@ func _exit_tree() -> void:
 
 func _is_human_seat(s: int) -> bool:
 	if not _is_lan_match:
-		return s == 0
+		return s == _local_seat
 	return s >= 0 and s < GameSession.lan_seat_is_human.size() and GameSession.lan_seat_is_human[s]
 
 func _seat_display_name(s: int) -> String:
@@ -1871,17 +1887,33 @@ func _show_match_end() -> void:
 
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 16)
+	btn_row.add_theme_constant_override("separation", 12)
 	vb.add_child(btn_row)
 
-	var rematch := NeonStyle.make_button(I18n.t("menu_rematch"), NeonStyle.NEON_AMBER, Vector2(150, 36), 12)
+	var rematch := NeonStyle.make_button(I18n.t("menu_rematch"), NeonStyle.NEON_AMBER, Vector2(138, 36), 12)
 	rematch.pressed.connect(func():
 		SfxManager.play("riichi")
 		_start_new_match()
 	)
 	btn_row.add_child(rematch)
 
-	var back := NeonStyle.make_button(I18n.t("menu_back"), NeonStyle.NEON_CYAN, Vector2(150, 36), 12)
+	if not engine.replay_log.is_empty():
+		var my_r := engine.player_count
+		for idx in range(standings.size()):
+			if int(standings[idx]["seat"]) == _local_seat:
+				my_r = idx + 1
+				break
+		var exp_btn := NeonStyle.make_button(I18n.t("replay_export_btn"), NeonStyle.NEON_GREEN, Vector2(138, 36), 12)
+		exp_btn.pressed.connect(func():
+			SfxManager.play("hover")
+			var payload := _build_replay_meta(true, my_r)
+			payload["timestamp"] = _match_replay_id if _match_replay_id > 0 else int(Time.get_unix_time_from_system())
+			payload["events"] = engine.replay_log.duplicate(true)
+			preload("res://src/core/replay_exporter.gd").open_export_dialog(self, payload)
+		)
+		btn_row.add_child(exp_btn)
+
+	var back := NeonStyle.make_button(I18n.t("menu_back"), NeonStyle.NEON_CYAN, Vector2(138, 36), 12)
 	back.pressed.connect(func():
 		SfxManager.play("clack")
 		if _is_lan_match:
@@ -2269,7 +2301,7 @@ func _build_training_ui() -> void:
 	_train_bar.add_theme_constant_override("separation", 5)
 	_shake_root.add_child(_train_bar)
 
-	_train_ai_btn = NeonStyle.make_button("", NeonStyle.NEON_MAGENTA, Vector2(78, 30), 12)
+	_train_ai_btn = NeonStyle.make_button("", NeonStyle.NEON_MAGENTA, Vector2(72, 30), 12)
 	_train_ai_btn.pressed.connect(func():
 		SfxManager.play("hover")
 		_training_ai_enabled = not _training_ai_enabled
@@ -2281,13 +2313,13 @@ func _build_training_ui() -> void:
 	)
 	_train_bar.add_child(_train_ai_btn)
 
-	_train_undo_btn = NeonStyle.make_button("", NeonStyle.NEON_CYAN, Vector2(60, 30), 12)
+	_train_undo_btn = NeonStyle.make_button("", NeonStyle.NEON_CYAN, Vector2(54, 30), 12)
 	_train_undo_btn.pressed.connect(func():
 		_undo_training_step()
 	)
 	_train_bar.add_child(_train_undo_btn)
 
-	_train_hands_btn = NeonStyle.make_button("", NeonStyle.NEON_AMBER, Vector2(78, 30), 12)
+	_train_hands_btn = NeonStyle.make_button("", NeonStyle.NEON_AMBER, Vector2(72, 30), 12)
 	_train_hands_btn.pressed.connect(func():
 		SfxManager.play("hover")
 		_training_reveal_hands = not _training_reveal_hands
@@ -2298,7 +2330,7 @@ func _build_training_ui() -> void:
 	)
 	_train_bar.add_child(_train_hands_btn)
 
-	_train_wall_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(78, 30), 12)
+	_train_wall_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(72, 30), 12)
 	_train_wall_btn.pressed.connect(func():
 		SfxManager.play("hover")
 		_training_show_wall = not _training_show_wall
@@ -2308,6 +2340,12 @@ func _build_training_ui() -> void:
 		_refresh_training_wall_panel()
 	)
 	_train_bar.add_child(_train_wall_btn)
+
+	_train_save_bm_btn = NeonStyle.make_button("", Color("#4ea8de"), Vector2(74, 30), 12)
+	_train_save_bm_btn.pressed.connect(func():
+		_on_training_bookmark_pressed()
+	)
+	_train_bar.add_child(_train_save_bm_btn)
 
 	# Training Mode indicator badge in bottom-right corner
 	_train_badge = PanelContainer.new()
@@ -2482,10 +2520,126 @@ func _refresh_training_controls() -> void:
 	if _train_wall_btn != null:
 		_train_wall_btn.text = I18n.t("train_wall_btn")
 		NeonStyle.apply_button_style(_train_wall_btn, NeonStyle.NEON_GREEN if _training_show_wall else Color("#3a4966"), 12)
+	if _train_save_bm_btn != null:
+		var dkey := _training_bookmark_dedup_key()
+		var bm_saved := (dkey != "") and (not StatsManager.find_bookmark_by_dedup_key(dkey).is_empty())
+		_train_save_bm_btn.text = I18n.t("bm_saved_btn") if bm_saved else I18n.t("bm_add_btn")
+		_train_save_bm_btn.tooltip_text = I18n.t("bm_saved_tip") if bm_saved else I18n.t("bm_add_tip")
+		NeonStyle.apply_button_style(_train_save_bm_btn, NeonStyle.NEON_AMBER if bm_saved else Color("#4ea8de"), 12)
 	if _train_ai_panel != null:
 		_train_ai_panel.visible = _training_ai_enabled
 		if _train_ai_title_lbl != null:
 			_train_ai_title_lbl.text = I18n.t("train_ai_panel_title")
+
+func _start_from_pending_bookmark() -> void:
+	var snap := GameSession.pending_training_snapshot.duplicate(true)
+	GameSession.clear_pending_training_bookmark()
+	_riichi_arm_mode = false
+	_round_stats_recorded = false
+	_match_stats_recorded = false
+	_match_replay_id = int(Time.get_unix_time_from_system())
+	_manual_hand_order.clear()
+	_undo_stack.clear()
+	_live_analysis_sig = ""
+	_live_analysis_cache = {}
+	_result_overlay.visible = false
+	engine.rules = GameSession.build_rules_config()
+	engine.restore_snapshot(snap)
+	if snap.has("_resume_replay_log") and typeof(snap["_resume_replay_log"]) == TYPE_ARRAY:
+		engine.replay_log.clear()
+		for rev in snap["_resume_replay_log"]:
+			if typeof(rev) == TYPE_DICTIONARY:
+				engine.replay_log.append((rev as Dictionary).duplicate(true))
+		_undo_stack.clear()
+	_update_dynamic_bgm()
+	_refresh_all()
+	var human_ready := (
+		(engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION and engine.turn_seat == _local_seat)
+		or (engine.phase == MatchEngine.Phase.WAIT_CLAIMS and (_local_seat in engine.pending_claim_seats) and not engine.submitted_claims.has(_local_seat))
+	)
+	if not human_ready:
+		_schedule_next_step(0.25)
+
+func _current_training_round_slice() -> Dictionary:
+	var start_idx := -1
+	for i in range(engine.replay_log.size() - 1, -1, -1):
+		if str(engine.replay_log[i].get("event", "")) == "round_start":
+			start_idx = i
+			break
+	if start_idx < 0:
+		return {}
+	return {
+		"start": (engine.replay_log[start_idx] as Dictionary).duplicate(true),
+		"steps": engine.replay_log.slice(start_idx + 1).duplicate(true),
+	}
+
+func _training_bookmark_dedup_key() -> String:
+	var rdata := _current_training_round_slice()
+	if rdata.is_empty():
+		return ""
+	var steps: Array = rdata.get("steps", [])
+	return "training:%d:%d:%d:%d:%d" % [
+		_match_replay_id,
+		engine.round_wind,
+		engine.round_index,
+		engine.honba,
+		steps.size(),
+	]
+
+func _on_training_bookmark_pressed() -> void:
+	if not _is_training_mode:
+		return
+	var rdata := _current_training_round_slice()
+	if rdata.is_empty():
+		return
+	var dkey := _training_bookmark_dedup_key()
+	var existing := StatsManager.find_bookmark_by_dedup_key(dkey)
+	if not existing.is_empty():
+		SfxManager.play("hover")
+		_open_training_bm_note_dialog(existing)
+		return
+
+	var steps: Array = rdata.get("steps", [])
+	var meta := _build_replay_meta(false, 0)
+	var analysis := _compute_live_training_analysis()
+	var has_ai := bool(analysis.get("valid", false))
+	var drawn_t := engine.drawn_tile_id if (engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION and engine.turn_seat == _local_seat) else -1
+	var turn_num := 1
+	if _local_seat >= 0 and _local_seat < engine.turns_taken.size():
+		turn_num = int(engine.turns_taken[_local_seat]) + 1
+	var bm := {
+		"dedup_key": dkey,
+		"source": "training",
+		"note": "",
+		"match_mode": engine.rules.match_mode,
+		"player_count": engine.player_count,
+		"local_seat": _local_seat,
+		"chars": meta.get("chars", []),
+		"round_wind": engine.round_wind,
+		"round_index": engine.round_index,
+		"honba": engine.honba,
+		"round_idx": 0,
+		"step_idx": steps.size(),
+		"turn_num": turn_num,
+		"hand_preview": (engine.hands[_local_seat] as Array).duplicate(),
+		"drawn_tile": drawn_t,
+		"dora_indicators": engine.get_dora_indicators(),
+		"ai_grade": "pending" if has_ai else "",
+		"ai_best": (analysis.get("best", {}) as Dictionary).duplicate(true) if has_ai else {},
+		"ai_actual": {},
+		"ai_actual_prob": 0.0,
+		"ai_is_best": false,
+		"round_data": rdata,
+		"engine_snapshot": engine.export_snapshot(),
+	}
+	StatsManager.save_bookmark(bm)
+	SfxManager.play("clack")
+	_refresh_training_controls()
+
+func _open_training_bm_note_dialog(bm: Dictionary) -> void:
+	var refresh_cb := func():
+		_refresh_training_controls()
+	NeonStyle.open_bookmark_note_dialog(self, bm, refresh_cb, refresh_cb)
 
 func _clear_training_analysis_overlays() -> void:
 	if _train_bookmark_layer != null:

@@ -20,6 +20,9 @@ var local_seat: int = 0
 var lan_seat_char_ids: Array[String] = []
 var lan_seat_names: Array[String] = []
 var lan_seat_is_human: Array[bool] = []
+var pending_training_snapshot: Dictionary = {}
+var pending_training_chars: Array = []
+var pending_training_local_seat: int = 0
 
 func sync_from_settings_for_solo() -> void:
 	is_training_mode = false
@@ -42,6 +45,19 @@ func sync_from_settings_for_solo() -> void:
 	lan_seat_char_ids.clear()
 	lan_seat_names.clear()
 	lan_seat_is_human.clear()
+	clear_pending_training_bookmark()
+
+func clear_pending_training_bookmark() -> void:
+	pending_training_snapshot = {}
+	pending_training_chars = []
+	pending_training_local_seat = 0
+
+func setup_training_from_bookmark(bm: Dictionary, snapshot: Dictionary) -> void:
+	sync_from_settings_for_training()
+	match_mode = Settings.normalize_match_mode(str(bm.get("match_mode", "4p_east")))
+	pending_training_snapshot = snapshot.duplicate(true)
+	pending_training_chars = (bm.get("chars", []) as Array).duplicate(true)
+	pending_training_local_seat = clampi(int(bm.get("local_seat", 0)), 0, maxi(0, int(bm.get("player_count", 4)) - 1))
 
 func sync_from_settings_for_training() -> void:
 	sync_from_settings_for_solo()

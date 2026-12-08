@@ -42,13 +42,18 @@ var _neon_tube_mat: StandardMaterial3D
 var _tile_mesh: ArrayMesh
 var _hl_collar_mesh: ArrayMesh
 var _mat_ivory: StandardMaterial3D
+var _mat_ivory_tsumogiri: StandardMaterial3D
+var _mat_ivory_last: StandardMaterial3D
+var _mat_ivory_last_tsumogiri: StandardMaterial3D
 var _mat_jade_side: StandardMaterial3D
 var _mat_jade_back: StandardMaterial3D
 var _mat_shadow: ShaderMaterial
 var _mat_hl_collar: StandardMaterial3D
 var _shadow_unit_quad: QuadMesh
-var _face_mat_cache: Dictionary = {}       # code -> StandardMaterial3D (normal)
-var _face_last_mat_cache: Dictionary = {}  # code -> StandardMaterial3D (last discard)
+var _face_mat_cache: Dictionary = {}       # code -> StandardMaterial3D (normal tedashi)
+var _face_last_mat_cache: Dictionary = {}  # code -> StandardMaterial3D (last discard tedashi)
+var _face_tsumo_mat_cache: Dictionary = {} # code -> StandardMaterial3D (tsumogiri)
+var _face_last_tsumo_mat_cache: Dictionary = {} # code -> StandardMaterial3D (last discard tsumogiri)
 
 var _highlightable_tiles: Array[Dictionary] = []
 var _current_hl_type: int = -1
@@ -160,6 +165,10 @@ func _init_shared_materials() -> void:
 	_mat_ivory.roughness = 0.65
 	_mat_ivory.metallic = 0.02
 
+	_mat_ivory_tsumogiri = _make_ivory_variant(Color(0.66, 0.69, 0.74))
+	_mat_ivory_last = _make_ivory_variant(Color(1.0, 0.84, 0.34), Color(0.45, 0.30, 0.03), 0.45)
+	_mat_ivory_last_tsumogiri = _make_ivory_variant(Color(0.74, 0.63, 0.28), Color(0.24, 0.16, 0.02), 0.35)
+
 	_mat_jade_side = StandardMaterial3D.new()
 	var side_c := TileAtlas.get_3d_side_color()
 	_mat_jade_side.albedo_texture = _build_side_pixel_tex(
@@ -213,8 +222,24 @@ void fragment() {
 	_mat_hl_collar.emission = Color("#ffffff")
 	_mat_hl_collar.emission_energy_multiplier = 1.15
 
-func _get_face_mat(code: String, is_last: bool = false) -> StandardMaterial3D:
-	var cache: Dictionary = _face_last_mat_cache if is_last else _face_mat_cache
+func _make_ivory_variant(albedo: Color, emit_col: Color = Color.BLACK, emit_energy: float = 0.0) -> StandardMaterial3D:
+	var m := _mat_ivory.duplicate() as StandardMaterial3D
+	m.albedo_color = albedo
+	if emit_energy > 0.0:
+		m.emission_enabled = true
+		m.emission_texture = _mat_ivory.albedo_texture
+		m.emission = emit_col
+		m.emission_energy_multiplier = emit_energy
+	return m
+
+func _get_face_mat(code: String, is_last: bool = false, is_tsumogiri: bool = false) -> StandardMaterial3D:
+	var cache: Dictionary = _face_mat_cache
+	if is_last and is_tsumogiri:
+		cache = _face_last_tsumo_mat_cache
+	elif is_last:
+		cache = _face_last_mat_cache
+	elif is_tsumogiri:
+		cache = _face_tsumo_mat_cache
 	if cache.has(code):
 		return cache[code]
 
@@ -223,12 +248,22 @@ func _get_face_mat(code: String, is_last: bool = false) -> StandardMaterial3D:
 	mat.albedo_texture = tex
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	mat.roughness = 0.60
-	mat.albedo_color = Color(0.95, 0.94, 0.92)
-	if is_last:
-		mat.albedo_color = Color(0.96, 0.93, 0.82)
+	if is_last and is_tsumogiri:
+		mat.albedo_color = Color(0.72, 0.60, 0.22)
 		mat.emission_enabled = true
-		mat.emission = Color(0.24, 0.19, 0.05)
-		mat.emission_energy_multiplier = 0.45
+		mat.emission_texture = tex
+		mat.emission = Color(0.32, 0.22, 0.02)
+		mat.emission_energy_multiplier = 0.40
+	elif is_last:
+		mat.albedo_color = Color(1.0, 0.82, 0.28)
+		mat.emission_enabled = true
+		mat.emission_texture = tex
+		mat.emission = Color(0.62, 0.42, 0.03)
+		mat.emission_energy_multiplier = 0.52
+	elif is_tsumogiri:
+		mat.albedo_color = Color(0.60, 0.63, 0.69)
+	else:
+		mat.albedo_color = Color(0.96, 0.95, 0.93)
 	cache[code] = mat
 	return mat
 
@@ -1097,18 +1132,26 @@ func _spawn_tile_3d(
 	rot_deg: Vector3,
 	is_last: bool = false,
 	add_shadow: bool = true,
-	scale_vec: Vector3 = Vector3.ONE
+	scale_vec: Vector3 = Vector3.ONE,
+	is_tsumogiri: bool = false
 ) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tile_mesh
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
 	mi.scale = scale_vec
+	var rim_mat := _mat_ivory
 	if code == "back":
 		mi.set_surface_override_material(0, _mat_ivory)
 	else:
-		mi.set_surface_override_material(0, _get_face_mat(code, is_last))
-	mi.set_surface_override_material(1, _mat_ivory)
+		mi.set_surface_override_material(0, _get_face_mat(code, is_last, is_tsumogiri))
+		if is_last and is_tsumogiri:
+			rim_mat = _mat_ivory_last_tsumogiri
+		elif is_last:
+			rim_mat = _mat_ivory_last
+		elif is_tsumogiri:
+			rim_mat = _mat_ivory_tsumogiri
+	mi.set_surface_override_material(1, rim_mat)
 	mi.set_surface_override_material(2, _mat_jade_side)
 	mi.set_surface_override_material(3, _mat_jade_back)
 	parent.add_child(mi)
@@ -1314,19 +1357,16 @@ func _rebuild_rivers(discards_by_vs: Array, last_vs: int, last_tid: int, aka: bo
 		if (pcount == 3 and vs == 2) or (pcount == 2 and (vs == 1 or vs == 3)):
 			continue
 		var riv: Array = discards_by_vs[vs]
-		var visual_idx := 0
+		var layout_entries := Table3DView.compute_river_layout(riv)
 		var row_offsets: Dictionary = {}
 		var row_runs: Dictionary = {}
 
-		for d in riv:
-			if bool(d.get("called", false)):
-				continue
-			var row := visual_idx / 6
-			var col := visual_idx % 6
-			visual_idx += 1
-
+		for d in layout_entries:
+			var row: int = int(d["row"])
+			var col: int = int(d["col"])
 			var tid: int = int(d["tile_id"])
-			var is_r: bool = bool(d.get("is_riichi_tile", false))
+			var is_r: bool = bool(d["is_riichi"])
+			var is_tsumogiri: bool = bool(d["is_tsumogiri"])
 			var code := MahjongTile.code_of(tid, aka)
 			var is_last := (vs == last_vs and tid == last_tid)
 
@@ -1352,7 +1392,7 @@ func _rebuild_rivers(discards_by_vs: Array, last_vs: int, last_tid: int, aka: bo
 					pos = Vector3(-out_dist, base_y, -river_half + along)
 					rot_y = 180.0 if is_r else -90.0
 
-			var mi := _spawn_tile_3d(_river_root, code, pos, Vector3(0.0, rot_y, 0.0), is_last, is_r)
+			var mi := _spawn_tile_3d(_river_root, code, pos, Vector3(0.0, rot_y, 0.0), is_last, is_r, Vector3.ONE, is_tsumogiri)
 			if not is_r:
 				if not row_runs.has(row):
 					row_runs[row] = [[]]

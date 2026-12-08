@@ -55,3 +55,33 @@ func highlight_tile_type(tile_type: int) -> void:
 	_current_hl_type = tile_type
 	if is_instance_valid(_active_view):
 		_active_view.highlight_tile_type(tile_type)
+
+static func compute_river_layout(riv: Array) -> Array[Dictionary]:
+	## Computes visible river entries, carrying Riichi sideways orientation forward
+	## to the next non-called discard if the Riichi declaration tile was claimed.
+	var out: Array[Dictionary] = []
+	var visual_idx := 0
+	var pending_riichi_turn := false
+	for d in riv:
+		if typeof(d) != TYPE_DICTIONARY:
+			continue
+		var is_called := bool(d.get("called", false))
+		var is_r := bool(d.get("is_riichi_tile", false))
+		if is_called:
+			if is_r:
+				pending_riichi_turn = true
+			continue
+		if pending_riichi_turn:
+			is_r = true
+			pending_riichi_turn = false
+		var row := visual_idx / 6
+		var col := visual_idx % 6
+		visual_idx += 1
+		out.append({
+			"tile_id": int(d.get("tile_id", -1)),
+			"is_riichi": is_r,
+			"is_tsumogiri": bool(d.get("is_tsumogiri", false)),
+			"row": row,
+			"col": col,
+		})
+	return out

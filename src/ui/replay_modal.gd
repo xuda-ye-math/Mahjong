@@ -5,13 +5,18 @@ extends ColorRect
 ## from StatsManager JSON replays saved by MatchEngine.
 
 const TILE_SHADER := preload("res://assets/shaders/tile_glow.gdshader")
+const ReplayExporterCls := preload("res://src/core/replay_exporter.gd")
 
 var _panel: PanelContainer
 var _root_vb: VBoxContainer
 
 var _replays_meta: Array[Dictionary] = []
+var _bookmarks_meta: Array[Dictionary] = []
+var _list_tab: String = "replays" # "replays" | "bookmarks"
+var _bm_filter: String = "all"    # "all" | "mistakes" | "training"
 var _current_path: String = ""
 var _current_data: Dictionary = {}
+var _viewing_bookmark_id: String = ""
 var _rounds: Array[Dictionary] = []
 var _cur_round_idx: int = 0
 var _cur_step_idx: int = 0
@@ -26,7 +31,14 @@ var _round_analyzers: Array[ReplayAnalyzer] = []
 var _scan_cooldown: float = 0.0
 var _last_summary_sig: String = ""
 var _confirm_clear_all: bool = false
+var _confirm_clear_bookmarks: bool = false
 
+var _round_scroll: ScrollContainer = null
+var _round_tabs_box: HBoxContainer = null
+var _round_tab_btns: Array[Button] = []
+var _saved_round_scroll_h: int = 0
+var _bookmark_btn: Button = null
+var _practice_btn: Button = null
 var _step_btn: Button
 var _step_picker_overlay: ColorRect = null
 var _step_picker_scroll: ScrollContainer = null
@@ -194,11 +206,30 @@ func _build_shell() -> void:
 	_panel.add_child(_root_vb)
 
 func open_replays() -> void:
+	_list_tab = "replays"
+	_bm_filter = "all"
+	_viewing_bookmark_id = ""
 	_playing = false
 	_confirm_clear_all = false
+	_confirm_clear_bookmarks = false
 	_rounds.clear()
 	_current_data.clear()
 	_replays_meta = StatsManager.list_replays()
+	_bookmarks_meta = StatsManager.list_bookmarks()
+	visible = true
+	_show_list_view()
+
+func open_bookmarks() -> void:
+	_list_tab = "bookmarks"
+	_bm_filter = "all"
+	_viewing_bookmark_id = ""
+	_playing = false
+	_confirm_clear_all = false
+	_confirm_clear_bookmarks = false
+	_rounds.clear()
+	_current_data.clear()
+	_replays_meta = StatsManager.list_replays()
+	_bookmarks_meta = StatsManager.list_bookmarks()
 	visible = true
 	_show_list_view()
 
@@ -211,9 +242,15 @@ func close_modal() -> void:
 	_warmup_stage = 0
 	_playing = false
 	_confirm_clear_all = false
+	_confirm_clear_bookmarks = false
 	visible = false
 
 func _clear_root() -> void:
+	_round_scroll = null
+	_round_tabs_box = null
+	_round_tab_btns.clear()
+	_bookmark_btn = null
+	_practice_btn = null
 	_arena = null
 	_arena_stack = null
 	_live_3d_container = null
@@ -251,49 +288,119 @@ func _show_list_view() -> void:
 	_warmup_stage = 0
 	_round_analyzers.clear()
 	_analyzer = ReplayAnalyzer.new()
+	_replays_meta = StatsManager.list_replays()
+	_bookmarks_meta = StatsManager.list_bookmarks()
 	theme = I18n.get_theme()
 	_clear_root()
 
 	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 8)
+	hdr.add_theme_constant_override("separation", 6)
 	_root_vb.add_child(hdr)
-	var title := Label.new()
-	title.text = I18n.t("replay_title")
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	NeonStyle.apply_label(title, 24, NeonStyle.NEON_CYAN)
-	hdr.add_child(title)
 
-	var import_btn := NeonStyle.make_button(I18n.t("replay_import_btn") if I18n.t("replay_import_btn") != "replay_import_btn" else ("导入牌谱" if I18n.current_locale.begins_with("zh") else "Import"), NeonStyle.NEON_GREEN, Vector2(96, 28), 12)
-	import_btn.pressed.connect(func():
-		SfxManager.play("hover")
-		_open_import_dialog()
+	var rep_tab_btn := NeonStyle.make_button(
+		I18n.t("bm_tab_replays"),
+		NeonStyle.NEON_CYAN if _list_tab == "replays" else Color("#3a4966"),
+		Vector2(108, 28),
+		12
 	)
-	hdr.add_child(import_btn)
+	rep_tab_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		_list_tab = "replays"
+		_confirm_clear_all = false
+		_confirm_clear_bookmarks = false
+		_show_list_view()
+	)
+	hdr.add_child(rep_tab_btn)
 
-	if not _replays_meta.is_empty():
-		var clear_txt := I18n.t("replay_delete_all_confirm") if _confirm_clear_all else I18n.t("replay_delete_all")
-		var clear_btn := NeonStyle.make_button(clear_txt, NeonStyle.NEON_AMBER if _confirm_clear_all else NeonStyle.NEON_CRIMSON, Vector2(124 if _confirm_clear_all else 96, 28), 12)
-		clear_btn.pressed.connect(func():
-			if not _confirm_clear_all:
-				SfxManager.play("hover")
-				_confirm_clear_all = true
-				_show_list_view()
-			else:
-				SfxManager.play("clack")
-				_confirm_clear_all = false
-				StatsManager.delete_all_replays()
-				_replays_meta = StatsManager.list_replays()
-				_show_list_view()
+	var bm_tab_btn := NeonStyle.make_button(
+		I18n.t("bm_tab_bookmarks", {"n": _bookmarks_meta.size()}),
+		NeonStyle.NEON_AMBER if _list_tab == "bookmarks" else Color("#3a4966"),
+		Vector2(138, 28),
+		12
+	)
+	bm_tab_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		_list_tab = "bookmarks"
+		_confirm_clear_all = false
+		_confirm_clear_bookmarks = false
+		_show_list_view()
+	)
+	hdr.add_child(bm_tab_btn)
+
+	var hdr_sp := Control.new()
+	hdr_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(hdr_sp)
+
+	if _list_tab == "replays":
+		var import_btn := NeonStyle.make_button(I18n.t("replay_import_btn"), NeonStyle.NEON_GREEN, Vector2(96, 28), 12)
+		import_btn.pressed.connect(func():
+			SfxManager.play("hover")
+			_open_import_dialog()
 		)
-		hdr.add_child(clear_btn)
+		hdr.add_child(import_btn)
 
-	var close_btn := NeonStyle.make_button(I18n.t("menu_close"), NeonStyle.NEON_AMBER, Vector2(96, 28), 12)
+		if not _replays_meta.is_empty():
+			var clear_txt := I18n.t("replay_delete_all_confirm") if _confirm_clear_all else I18n.t("replay_delete_all")
+			var clear_btn := NeonStyle.make_button(clear_txt, NeonStyle.NEON_AMBER if _confirm_clear_all else NeonStyle.NEON_CRIMSON, Vector2(124 if _confirm_clear_all else 96, 28), 12)
+			clear_btn.pressed.connect(func():
+				if not _confirm_clear_all:
+					SfxManager.play("hover")
+					_confirm_clear_all = true
+					_show_list_view()
+				else:
+					SfxManager.play("clack")
+					_confirm_clear_all = false
+					StatsManager.delete_all_replays()
+					_replays_meta = StatsManager.list_replays()
+					_show_list_view()
+			)
+			hdr.add_child(clear_btn)
+	else:
+		for fkey: String in ["all", "mistakes", "training"]:
+			var fbtn := NeonStyle.make_button(
+				I18n.t("bm_filter_" + fkey),
+				NeonStyle.NEON_CYAN if _bm_filter == fkey else Color("#3a4966"),
+				Vector2(74, 28),
+				12
+			)
+			var cap_f := fkey
+			fbtn.pressed.connect(func():
+				SfxManager.play("hover")
+				_bm_filter = cap_f
+				_show_list_view()
+			)
+			hdr.add_child(fbtn)
+
+		if not _bookmarks_meta.is_empty():
+			var bm_clr_txt := I18n.t("bm_clear_confirm") if _confirm_clear_bookmarks else I18n.t("bm_clear_all")
+			var bm_clr_btn := NeonStyle.make_button(bm_clr_txt, NeonStyle.NEON_AMBER if _confirm_clear_bookmarks else NeonStyle.NEON_CRIMSON, Vector2(114 if _confirm_clear_bookmarks else 92, 28), 12)
+			bm_clr_btn.pressed.connect(func():
+				if not _confirm_clear_bookmarks:
+					SfxManager.play("hover")
+					_confirm_clear_bookmarks = true
+					_show_list_view()
+				else:
+					SfxManager.play("clack")
+					_confirm_clear_bookmarks = false
+					StatsManager.delete_all_bookmarks()
+					_bookmarks_meta = StatsManager.list_bookmarks()
+					_show_list_view()
+			)
+			hdr.add_child(bm_clr_btn)
+
+	var close_btn := NeonStyle.make_button(I18n.t("menu_close"), NeonStyle.NEON_AMBER, Vector2(86, 28), 12)
 	close_btn.pressed.connect(func():
 		SfxManager.play("hover")
 		close_modal()
 	)
 	hdr.add_child(close_btn)
 
+	if _list_tab == "bookmarks":
+		_render_bookmarks_list()
+	else:
+		_render_replays_list()
+
+func _render_replays_list() -> void:
 	if _replays_meta.is_empty():
 		var sp1 := Control.new(); sp1.size_flags_vertical = Control.SIZE_EXPAND_FILL; _root_vb.add_child(sp1)
 		var empty_l := Label.new()
@@ -317,7 +424,7 @@ func _show_list_view() -> void:
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", NeonStyle.panel(Color("#2a3f66"), Color("#121c33", 0.94), 1, 8))
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		row.add_theme_constant_override("separation", 8)
 		card.add_child(row)
 
 		var ts := int(entry.get("timestamp", 0))
@@ -408,15 +515,25 @@ func _show_list_view() -> void:
 			res_vb.add_child(sc_l)
 			row.add_child(res_vb)
 
-		var open_b := NeonStyle.make_button(I18n.t("replay_play"), NeonStyle.NEON_CYAN, Vector2(92, 32), 12)
-		open_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var cap_path := str(entry["path"])
+		var open_b := NeonStyle.make_button(I18n.t("replay_play"), NeonStyle.NEON_CYAN, Vector2(84, 32), 12)
+		open_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		open_b.pressed.connect(func():
 			SfxManager.play("hover")
 			_confirm_clear_all = false
 			_open_replay_file(cap_path)
 		)
 		row.add_child(open_b)
+
+		var exp_b := NeonStyle.make_button(I18n.t("replay_export_short"), NeonStyle.NEON_GREEN, Vector2(58, 32), 12)
+		exp_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		exp_b.pressed.connect(func():
+			SfxManager.play("hover")
+			var rdata := StatsManager.load_replay(cap_path)
+			if not rdata.is_empty():
+				ReplayExporterCls.open_export_dialog(self, rdata)
+		)
+		row.add_child(exp_b)
 
 		var del_b := NeonStyle.make_button("", NeonStyle.NEON_CRIMSON, Vector2(32, 32), 12)
 		del_b.size = Vector2(32, 32)
@@ -444,10 +561,304 @@ func _show_list_view() -> void:
 		row.add_child(del_b)
 		list_vb.add_child(card)
 
+func _render_bookmarks_list() -> void:
+	var filtered: Array[Dictionary] = []
+	for bm in _bookmarks_meta:
+		var grade := str(bm.get("ai_grade", ""))
+		var src := str(bm.get("source", "replay"))
+		if _bm_filter == "mistakes" and not (grade in ["inaccuracy", "mistake"]):
+			continue
+		if _bm_filter == "training" and src != "training":
+			continue
+		filtered.append(bm)
+
+	if filtered.is_empty():
+		var sp1 := Control.new(); sp1.size_flags_vertical = Control.SIZE_EXPAND_FILL; _root_vb.add_child(sp1)
+		var empty_l := Label.new()
+		empty_l.text = I18n.t("bm_empty")
+		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		NeonStyle.apply_label(empty_l, 12, NeonStyle.TEXT_DIM)
+		_root_vb.add_child(empty_l)
+		var sp2 := Control.new(); sp2.size_flags_vertical = Control.SIZE_EXPAND_FILL; _root_vb.add_child(sp2)
+		return
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_root_vb.add_child(scroll)
+
+	var list_vb := VBoxContainer.new()
+	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation", 6)
+	scroll.add_child(list_vb)
+
+	for bm in filtered:
+		var card := PanelContainer.new()
+		var grade := str(bm.get("ai_grade", ""))
+		var border_col := _grade_color(grade) if (grade in ["optimal", "good", "inaccuracy", "mistake"]) else Color("#2f4770")
+		card.add_theme_stylebox_override("panel", NeonStyle.panel(border_col, Color("#121c33", 0.94), 1, 8))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		card.add_child(row)
+
+		var info_vb := VBoxContainer.new()
+		info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_vb.add_theme_constant_override("separation", 4)
+		row.add_child(info_vb)
+
+		var top_hb := HBoxContainer.new()
+		top_hb.add_theme_constant_override("separation", 6)
+		info_vb.add_child(top_hb)
+
+		var rwind := int(bm.get("round_wind", 0))
+		var ridx := int(bm.get("round_index", 0))
+		var rtxt := I18n.t("round_fmt", {"wind": I18n.t("wind_%d" % rwind), "num": ridx + 1})
+		var hb_n := int(bm.get("honba", 0))
+		if hb_n > 0:
+			rtxt += "-%d" % hb_n
+		var tnum := int(bm.get("turn_num", 1))
+		var ts := int(bm.get("created_at", 0))
+		var dt := Time.get_datetime_string_from_unix_time(ts, true) if ts > 0 else "--"
+		var ttl_l := Label.new()
+		ttl_l.text = "%s · %s  (%s)" % [rtxt, I18n.t("replay_turn_fmt", {"n": tnum}), dt]
+		NeonStyle.apply_label(ttl_l, 12, NeonStyle.NEON_AMBER)
+		top_hb.add_child(ttl_l)
+
+		var src := str(bm.get("source", "replay"))
+		var src_col := NeonStyle.NEON_GREEN if src == "training" else NeonStyle.NEON_CYAN
+		var src_sb := NeonStyle.panel(src_col, Color("#0a1426", 0.92), 1, 1)
+		src_sb.content_margin_left = 5
+		src_sb.content_margin_right = 5
+		var src_pill := PanelContainer.new()
+		src_pill.add_theme_stylebox_override("panel", src_sb)
+		var src_l := Label.new()
+		src_l.text = I18n.t("bm_src_training" if src == "training" else "bm_src_replay")
+		NeonStyle.apply_label(src_l, 12, src_col)
+		src_pill.add_child(src_l)
+		top_hb.add_child(src_pill)
+
+		if grade in ["optimal", "good", "inaccuracy", "mistake", "pending"]:
+			var g_col := NeonStyle.NEON_CYAN if grade == "pending" else _grade_color(grade)
+			var g_sb := NeonStyle.panel(g_col, Color("#0a1426", 0.92), 1, 1)
+			g_sb.content_margin_left = 5
+			g_sb.content_margin_right = 5
+			var g_pill := PanelContainer.new()
+			g_pill.add_theme_stylebox_override("panel", g_sb)
+			var g_l := Label.new()
+			g_l.text = I18n.t("bm_pending_ai") if grade == "pending" else I18n.t("replay_ai_grade_" + grade)
+			NeonStyle.apply_label(g_l, 12, g_col)
+			g_pill.add_child(g_l)
+			top_hb.add_child(g_pill)
+
+		# Mini hand preview + Dora strip
+		var rdata: Dictionary = bm.get("round_data", {})
+		var rs: Dictionary = rdata.get("start", {})
+		var aka := bool(rs.get("aka_dora_enabled", true))
+		var hprev: Array = bm.get("hand_preview", [])
+		var drawn_tid := int(bm.get("drawn_tile", -1))
+		var dora_inds: Array = bm.get("dora_indicators", [])
+		if not hprev.is_empty():
+			var hrow := HBoxContainer.new()
+			hrow.add_theme_constant_override("separation", 1)
+			info_vb.add_child(hrow)
+			var pool_h: Array[int] = []
+			var has_d := false
+			for rt in hprev:
+				var tid := int(rt)
+				if drawn_tid >= 0 and tid == drawn_tid and not has_d:
+					has_d = true
+					continue
+				pool_h.append(tid)
+			MahjongTile.sort_ids(pool_h)
+			for tid in pool_h:
+				hrow.add_child(_tile_icon(tid, aka, Vector2(16, 22)))
+			if has_d:
+				var gap_d := Control.new()
+				gap_d.custom_minimum_size = Vector2(4, 1)
+				hrow.add_child(gap_d)
+				hrow.add_child(_tile_icon(drawn_tid, aka, Vector2(16, 22), false, true))
+			if not dora_inds.is_empty():
+				var gap_dr := Control.new()
+				gap_dr.custom_minimum_size = Vector2(10, 1)
+				hrow.add_child(gap_dr)
+				var dl := Label.new()
+				dl.text = I18n.t("dora_label") + ":"
+				NeonStyle.apply_label(dl, 12, NeonStyle.TEXT_DIM)
+				hrow.add_child(dl)
+				for di in dora_inds:
+					hrow.add_child(_tile_icon(int(di), aka, Vector2(15, 21)))
+
+		var best_d: Dictionary = bm.get("ai_best", {})
+		var act_d: Dictionary = bm.get("ai_actual", {})
+		if not best_d.is_empty():
+			var ai_line := Label.new()
+			var b_str := "%s (%.1f%%)" % [_format_cand_label(best_d, aka), float(best_d.get("prob", 0.0)) * 100.0]
+			if not act_d.is_empty():
+				var a_str := "%s (%.1f%%)" % [_format_cand_label(act_d, aka), float(bm.get("ai_actual_prob", 0.0)) * 100.0]
+				if bool(bm.get("ai_is_best", false)):
+					ai_line.text = "%s: %s" % [I18n.t("replay_ai_best"), b_str]
+					NeonStyle.apply_label(ai_line, 12, NeonStyle.NEON_GREEN)
+				else:
+					ai_line.text = "%s: %s   →   %s: %s" % [I18n.t("replay_ai_actual"), a_str, I18n.t("replay_ai_best"), b_str]
+					NeonStyle.apply_label(ai_line, 12, _grade_color(grade) if grade != "" else NeonStyle.NEON_CYAN)
+			else:
+				ai_line.text = "%s: %s" % [I18n.t("replay_ai_best"), b_str]
+				NeonStyle.apply_label(ai_line, 12, NeonStyle.NEON_CYAN)
+			info_vb.add_child(ai_line)
+
+		var note_str := str(bm.get("note", "")).strip_edges()
+		if note_str != "":
+			var nl := Label.new()
+			nl.text = I18n.t("bm_note_prefix", {"note": note_str})
+			nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			NeonStyle.apply_label(nl, 12, Color("#fde68a"))
+			info_vb.add_child(nl)
+
+		var cap_bm: Dictionary = bm
+		var cap_id := str(bm.get("id", ""))
+
+		var rev_b := NeonStyle.make_button(I18n.t("bm_review_btn"), NeonStyle.NEON_CYAN, Vector2(68, 32), 12)
+		rev_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rev_b.pressed.connect(func():
+			SfxManager.play("hover")
+			_confirm_clear_bookmarks = false
+			_open_bookmark_viewer(cap_bm)
+		)
+		row.add_child(rev_b)
+
+		var prac_b := NeonStyle.make_button(I18n.t("bm_practice_btn"), NeonStyle.NEON_GREEN, Vector2(80, 32), 12)
+		prac_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		prac_b.pressed.connect(func():
+			SfxManager.play("riichi")
+			_confirm_clear_bookmarks = false
+			_practice_from_bookmark(cap_bm)
+		)
+		row.add_child(prac_b)
+
+		var note_b := NeonStyle.make_button(I18n.t("bm_note_btn"), NeonStyle.NEON_AMBER, Vector2(56, 32), 12)
+		note_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		note_b.pressed.connect(func():
+			SfxManager.play("hover")
+			_open_bookmark_note_dialog(cap_bm, func(): _show_list_view())
+		)
+		row.add_child(note_b)
+
+		var del_b := NeonStyle.make_button("", NeonStyle.NEON_CRIMSON, Vector2(32, 32), 12)
+		del_b.size = Vector2(32, 32)
+		del_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		del_b.tooltip_text = I18n.t("replay_delete")
+		del_b.pressed.connect(func():
+			SfxManager.play("clack")
+			_confirm_clear_bookmarks = false
+			StatsManager.delete_bookmark(cap_id)
+			_bookmarks_meta = StatsManager.list_bookmarks()
+			_show_list_view()
+		)
+		var xc := CenterContainer.new()
+		xc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		xc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		del_b.add_child(xc)
+		var xi := TextureRect.new()
+		xi.texture = NeonStyle.get_close_x_icon(NeonStyle.NEON_CRIMSON)
+		xi.custom_minimum_size = Vector2(18, 18)
+		xi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		xi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		xi.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		xi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		xc.add_child(xi)
+		row.add_child(del_b)
+		list_vb.add_child(card)
+
+func _open_bookmark_viewer(bm: Dictionary) -> void:
+	var rdata: Dictionary = bm.get("round_data", {})
+	if rdata.is_empty() or not rdata.has("start"):
+		return
+	var rs: Dictionary = rdata["start"]
+	var steps: Array = rdata.get("steps", [])
+	var evs: Array = [rs]
+	evs.append_array(steps)
+	_viewing_bookmark_id = str(bm.get("id", ""))
+	_current_path = "bookmark:" + _viewing_bookmark_id
+	_current_data = {
+		"timestamp": int(bm.get("created_at", 0)),
+		"match_mode": str(bm.get("match_mode", rs.get("match_mode", "4p_east"))),
+		"player_count": int(bm.get("player_count", rs.get("player_count", 4))),
+		"chars": bm.get("chars", []),
+		"local_seat": int(bm.get("local_seat", 0)),
+		"events": evs,
+	}
+	_rounds = [{"start": rs, "steps": steps}]
+	_cur_round_idx = 0
+	_cur_step_idx = clampi(int(bm.get("step_idx", 0)), 0, steps.size())
+	_reveal_all_hands = false
+	_replay_result_collapsed = false
+	_playing = false
+	_saved_round_scroll_h = 0
+	_rebuild_round_analyzers()
+	_show_viewer()
+
+func _practice_from_bookmark(bm: Dictionary) -> void:
+	var snap: Dictionary = (bm.get("engine_snapshot", {}) as Dictionary).duplicate(true)
+	if snap.is_empty():
+		var rdata: Dictionary = bm.get("round_data", {})
+		if rdata.is_empty():
+			return
+		var pov := int(bm.get("local_seat", 0))
+		snap = ReplayAnalyzer.build_playable_snapshot(rdata, int(bm.get("step_idx", 0)), pov)
+	elif not snap.has("_resume_replay_log"):
+		var rdata2: Dictionary = bm.get("round_data", {})
+		if rdata2.has("start"):
+			var rlog: Array = [(rdata2["start"] as Dictionary).duplicate(true)]
+			var rsteps: Array = rdata2.get("steps", [])
+			var lim := clampi(int(bm.get("step_idx", 0)), 0, rsteps.size())
+			for idx in range(lim):
+				rlog.append((rsteps[idx] as Dictionary).duplicate(true))
+			snap["_resume_replay_log"] = rlog
+	if snap.is_empty():
+		return
+	GameSession.setup_training_from_bookmark(bm, snap)
+	close_modal()
+	if get_tree() != null:
+		SceneTransition.transition_to("res://src/scenes/table_scene.tscn", NeonStyle.NEON_GREEN)
+
+func _practice_from_current() -> void:
+	if _rounds.is_empty() or _cur_round_idx < 0 or _cur_round_idx >= _rounds.size():
+		return
+	var rdata: Dictionary = _rounds[_cur_round_idx]
+	var steps: Array = rdata.get("steps", [])
+	var practice_step := _cur_step_idx
+	if practice_step >= steps.size() and practice_step > 0:
+		var st_cur := _reconstruct_state(_cur_round_idx, practice_step)
+		if not (st_cur.get("round_result", {}) as Dictionary).is_empty():
+			practice_step = maxi(0, steps.size() - 1)
+	var pov := _player_seat()
+	var snap := ReplayAnalyzer.build_playable_snapshot(rdata, practice_step, pov)
+	if snap.is_empty():
+		return
+	var rs: Dictionary = rdata.get("start", {})
+	var bm_ctx := {
+		"match_mode": str(_current_data.get("match_mode", rs.get("match_mode", "4p_east"))),
+		"player_count": int(rs.get("player_count", _current_data.get("player_count", 4))),
+		"chars": _current_data.get("chars", []),
+		"local_seat": pov,
+	}
+	GameSession.setup_training_from_bookmark(bm_ctx, snap)
+	close_modal()
+	if get_tree() != null:
+		SceneTransition.transition_to("res://src/scenes/table_scene.tscn", NeonStyle.NEON_GREEN)
+
+func _open_bookmark_note_dialog(bm: Dictionary, on_done: Callable = Callable()) -> void:
+	var refresh_cb := func():
+		_bookmarks_meta = StatsManager.list_bookmarks()
+		if on_done.is_valid():
+			on_done.call()
+	NeonStyle.open_bookmark_note_dialog(self, bm, refresh_cb, refresh_cb)
+
 func _open_replay_file(path: String) -> void:
 	var data := StatsManager.load_replay(path)
 	if data.is_empty():
 		return
+	_viewing_bookmark_id = ""
 	_current_path = path
 	_current_data = data
 	_rounds.clear()
@@ -472,6 +883,7 @@ func _open_replay_file(path: String) -> void:
 	_reveal_all_hands = false
 	_replay_result_collapsed = false
 	_playing = false
+	_saved_round_scroll_h = 0
 	_rebuild_round_analyzers()
 	_show_viewer()
 
@@ -632,12 +1044,29 @@ func _show_viewer() -> void:
 	r_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	var r_hsb := r_scroll.get_h_scroll_bar()
 	if r_hsb != null:
-		r_hsb.custom_minimum_size = Vector2(0, 4)
+		r_hsb.custom_minimum_size = Vector2(0, 6)
+		r_hsb.value_changed.connect(func(val: float):
+			_saved_round_scroll_h = int(val)
+		)
+	r_scroll.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			if ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_LEFT:
+				r_scroll.scroll_horizontal = maxi(0, r_scroll.scroll_horizontal - 56)
+				_saved_round_scroll_h = r_scroll.scroll_horizontal
+				r_scroll.accept_event()
+			elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN or ev.button_index == MOUSE_BUTTON_WHEEL_RIGHT:
+				r_scroll.scroll_horizontal += 56
+				_saved_round_scroll_h = r_scroll.scroll_horizontal
+				r_scroll.accept_event()
+	)
 	top.add_child(r_scroll)
+	_round_scroll = r_scroll
 
 	var r_tabs := HBoxContainer.new()
 	r_tabs.add_theme_constant_override("separation", 4)
 	r_scroll.add_child(r_tabs)
+	_round_tabs_box = r_tabs
+	_round_tab_btns.clear()
 	for i in range(_rounds.size()):
 		var rs: Dictionary = _rounds[i]["start"]
 		var rtxt := I18n.t("round_fmt", {"wind": I18n.t("wind_%d" % int(rs.get("round_wind", 0))), "num": int(rs.get("round_index", 0)) + 1})
@@ -648,12 +1077,12 @@ func _show_viewer() -> void:
 		var cap_i := i
 		rb.pressed.connect(func():
 			SfxManager.play("hover")
-			_playing = false
-			_cur_round_idx = cap_i
-			_cur_step_idx = 0
-			_show_viewer()
+			_switch_round(cap_i, 0)
 		)
 		r_tabs.add_child(rb)
+		_round_tab_btns.append(rb)
+	_sync_round_tab_scroll.call_deferred(false)
+	r_scroll.resized.connect(_sync_round_tab_scroll.bind(false), CONNECT_ONE_SHOT)
 
 	_reveal_hands_btn = NeonStyle.make_button(
 		"%s: %s" % [I18n.t("replay_reveal_hands"), "ON" if _reveal_all_hands else "OFF"],
@@ -726,10 +1155,10 @@ func _show_viewer() -> void:
 	# Bottom Playback Controls
 	var ctrl := HBoxContainer.new()
 	ctrl.alignment = BoxContainer.ALIGNMENT_CENTER
-	ctrl.add_theme_constant_override("separation", 8)
+	ctrl.add_theme_constant_override("separation", 6)
 	_root_vb.add_child(ctrl)
 
-	var start_b := NeonStyle.make_button(I18n.t("replay_start"), NeonStyle.NEON_CRIMSON, Vector2(88, 28), 12)
+	var start_b := NeonStyle.make_button(I18n.t("replay_start"), NeonStyle.NEON_CRIMSON, Vector2(78, 28), 12)
 	start_b.pressed.connect(func():
 		_playing = false
 		_cur_step_idx = 0
@@ -737,11 +1166,11 @@ func _show_viewer() -> void:
 	)
 	ctrl.add_child(start_b)
 
-	var prev_b := NeonStyle.make_button(I18n.t("replay_prev"), NeonStyle.NEON_CYAN, Vector2(96, 28), 12)
+	var prev_b := NeonStyle.make_button(I18n.t("replay_prev"), NeonStyle.NEON_CYAN, Vector2(86, 28), 12)
 	prev_b.pressed.connect(func(): _step_delta(-1))
 	ctrl.add_child(prev_b)
 
-	_play_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(98, 28), 12)
+	_play_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(88, 28), 12)
 	_play_btn.pressed.connect(_toggle_play)
 	var play_hb := HBoxContainer.new()
 	play_hb.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -770,11 +1199,11 @@ func _show_viewer() -> void:
 	_apply_speed_btn_style()
 	ctrl.add_child(_speed_btn)
 
-	var next_b := NeonStyle.make_button(I18n.t("replay_next"), NeonStyle.NEON_CYAN, Vector2(96, 28), 12)
+	var next_b := NeonStyle.make_button(I18n.t("replay_next"), NeonStyle.NEON_CYAN, Vector2(86, 28), 12)
 	next_b.pressed.connect(func(): _step_delta(1))
 	ctrl.add_child(next_b)
 
-	var end_b := NeonStyle.make_button(I18n.t("replay_end"), NeonStyle.NEON_CRIMSON, Vector2(88, 28), 12)
+	var end_b := NeonStyle.make_button(I18n.t("replay_end"), NeonStyle.NEON_CRIMSON, Vector2(78, 28), 12)
 	end_b.pressed.connect(func():
 		_playing = false
 		_cur_step_idx = _rounds[_cur_round_idx]["steps"].size()
@@ -782,12 +1211,162 @@ func _show_viewer() -> void:
 	)
 	ctrl.add_child(end_b)
 
-	_step_btn = NeonStyle.make_button("", NeonStyle.NEON_AMBER, Vector2(124, 28), 12)
+	_step_btn = NeonStyle.make_button("", NeonStyle.NEON_AMBER, Vector2(114, 28), 12)
 	_step_btn.tooltip_text = I18n.t("replay_jump_tip")
 	_step_btn.pressed.connect(_open_step_picker)
 	ctrl.add_child(_step_btn)
 
+	_bookmark_btn = NeonStyle.make_button(I18n.t("bm_add_btn"), NeonStyle.NEON_AMBER, Vector2(88, 28), 12)
+	_bookmark_btn.pressed.connect(_on_bookmark_btn_pressed)
+	ctrl.add_child(_bookmark_btn)
+
+	_practice_btn = NeonStyle.make_button(I18n.t("bm_practice_btn"), NeonStyle.NEON_GREEN, Vector2(88, 28), 12)
+	_practice_btn.pressed.connect(func():
+		SfxManager.play("riichi")
+		_practice_from_current()
+	)
+	ctrl.add_child(_practice_btn)
+
+	var export_b := NeonStyle.make_button(I18n.t("replay_export_btn"), NeonStyle.NEON_CYAN, Vector2(88, 28), 12)
+	export_b.pressed.connect(func():
+		SfxManager.play("hover")
+		_playing = false
+		if not _current_data.is_empty():
+			ReplayExporterCls.open_export_dialog(self, _current_data)
+	)
+	ctrl.add_child(export_b)
+
 	_render_board()
+
+func _refresh_round_tab_styles() -> void:
+	for i in range(_round_tab_btns.size()):
+		var rb := _round_tab_btns[i]
+		if is_instance_valid(rb):
+			NeonStyle.apply_button_style(rb, NeonStyle.NEON_CYAN if i == _cur_round_idx else Color("#3a4966"), 12)
+
+func _sync_round_tab_scroll(center_even_if_visible: bool = false) -> void:
+	if _round_scroll == null or not is_instance_valid(_round_scroll) or _round_tabs_box == null or not is_instance_valid(_round_tabs_box):
+		return
+	if _cur_round_idx < 0 or _cur_round_idx >= _round_tab_btns.size():
+		return
+	var btn := _round_tab_btns[_cur_round_idx]
+	if not is_instance_valid(btn):
+		return
+	var vw := int(_round_scroll.size.x)
+	var cw := int(_round_tabs_box.size.x)
+	if vw <= 0 or cw <= 0:
+		return
+	var max_h := maxi(0, cw - vw)
+	var cur_h := clampi(_saved_round_scroll_h, 0, max_h)
+	var bx0 := int(btn.position.x)
+	var bx1 := int(btn.position.x + btn.size.x)
+	var target_h := cur_h
+	if center_even_if_visible or bx0 < cur_h or bx1 > cur_h + vw:
+		target_h = clampi(bx0 + int(btn.size.x * 0.5) - int(vw * 0.5), 0, max_h)
+	_round_scroll.scroll_horizontal = target_h
+	_saved_round_scroll_h = target_h
+
+func _switch_round(target_round: int, target_step: int = 0) -> void:
+	if _rounds.is_empty():
+		return
+	var clamped_r := clampi(target_round, 0, _rounds.size() - 1)
+	if _round_scroll != null and is_instance_valid(_round_scroll):
+		_saved_round_scroll_h = int(_round_scroll.scroll_horizontal)
+	_playing = false
+	_destroy_step_picker()
+	_round_states.clear()
+	_round_states_idx = -1
+	_replay_result_collapsed = false
+	_last_summary_sig = ""
+	_cur_round_idx = clamped_r
+	var steps_arr: Array = _rounds[_cur_round_idx]["steps"]
+	_cur_step_idx = clampi(target_step, 0, steps_arr.size())
+	if _round_analyzers.size() != _rounds.size():
+		_rebuild_round_analyzers()
+	_analyzer = _round_analyzers[_cur_round_idx]
+	_warmup_stage = 1
+	_refresh_round_tab_styles()
+	_sync_round_tab_scroll.call_deferred(false)
+	_render_board()
+
+func _current_bookmark_dedup_key() -> String:
+	if _rounds.is_empty() or _cur_round_idx < 0 or _cur_round_idx >= _rounds.size():
+		return ""
+	if _viewing_bookmark_id != "":
+		for bm in _bookmarks_meta:
+			if str(bm.get("id", "")) == _viewing_bookmark_id and int(bm.get("step_idx", -1)) == _cur_step_idx:
+				return str(bm.get("dedup_key", ""))
+	var rs: Dictionary = _rounds[_cur_round_idx]["start"]
+	var match_sig := str(_current_data.get("timestamp", 0))
+	if match_sig == "0" or match_sig == "":
+		match_sig = _current_path.get_file()
+	return "replay:%s:%d:%d:%d:%d" % [
+		match_sig,
+		int(rs.get("round_wind", 0)),
+		int(rs.get("round_index", 0)),
+		int(rs.get("honba", 0)),
+		_cur_step_idx,
+	]
+
+func _refresh_bookmark_btn() -> void:
+	if _bookmark_btn == null or not is_instance_valid(_bookmark_btn):
+		return
+	var dkey := _current_bookmark_dedup_key()
+	var saved := not StatsManager.find_bookmark_by_dedup_key(dkey).is_empty() if dkey != "" else false
+	_bookmark_btn.text = I18n.t("bm_saved_btn") if saved else I18n.t("bm_add_btn")
+	_bookmark_btn.tooltip_text = I18n.t("bm_saved_tip") if saved else I18n.t("bm_add_tip")
+	NeonStyle.apply_button_style(_bookmark_btn, NeonStyle.NEON_AMBER if saved else Color("#4ea8de"), 12)
+
+func _on_bookmark_btn_pressed() -> void:
+	if _rounds.is_empty() or _cur_round_idx < 0 or _cur_round_idx >= _rounds.size():
+		return
+	SfxManager.play("hover")
+	_playing = false
+	var dkey := _current_bookmark_dedup_key()
+	var existing := StatsManager.find_bookmark_by_dedup_key(dkey)
+	if not existing.is_empty():
+		_open_bookmark_note_dialog(existing, func(): _refresh_bookmark_btn())
+		return
+
+	var st := _reconstruct_state(_cur_round_idx, _cur_step_idx)
+	var pov := _player_seat()
+	var rdata: Dictionary = _rounds[_cur_round_idx]
+	var rs: Dictionary = rdata["start"]
+	var analysis := _analyzer.analyze_step(_cur_step_idx, pov, true)
+	var turns_arr: Array = st.get("turns_taken", [0, 0, 0, 0])
+	var turn_num := 1
+	if pov >= 0 and pov < turns_arr.size():
+		turn_num = int(turns_arr[pov]) + 1
+	var hprev: Array = (st["hands"][pov] as Array).duplicate() if pov < (st["hands"] as Array).size() else []
+	var dtid := int(st.get("drawn_tile", -1)) if int(st.get("drawn_seat", -1)) == pov else -1
+	var bm := {
+		"dedup_key": dkey,
+		"source": "replay",
+		"note": "",
+		"match_mode": str(_current_data.get("match_mode", rs.get("match_mode", "4p_east"))),
+		"player_count": int(st.get("player_count", 4)),
+		"local_seat": pov,
+		"chars": _current_data.get("chars", []),
+		"round_wind": int(st.get("round_wind", 0)),
+		"round_index": int(st.get("round_index", 0)),
+		"honba": int(st.get("honba", 0)),
+		"round_idx": _cur_round_idx,
+		"step_idx": _cur_step_idx,
+		"turn_num": turn_num,
+		"hand_preview": hprev,
+		"drawn_tile": dtid,
+		"dora_indicators": (st.get("dora_indicators", []) as Array).duplicate(),
+		"ai_grade": str(analysis.get("grade", "")) if bool(analysis.get("valid", false)) else "",
+		"ai_best": (analysis.get("best", {}) as Dictionary).duplicate(true) if bool(analysis.get("valid", false)) else {},
+		"ai_actual": (analysis.get("actual", {}) as Dictionary).duplicate(true) if bool(analysis.get("valid", false)) else {},
+		"ai_actual_prob": float(analysis.get("actual_prob", 0.0)),
+		"ai_is_best": bool(analysis.get("is_best", false)),
+		"round_data": rdata.duplicate(true),
+	}
+	StatsManager.save_bookmark(bm)
+	_bookmarks_meta = StatsManager.list_bookmarks()
+	SfxManager.play("clack")
+	_refresh_bookmark_btn()
 
 func _get_picker_style_pack(kind: String) -> Dictionary:
 	if _picker_styles.has(kind):
@@ -1811,22 +2390,30 @@ func _refresh_ai_summary_header() -> void:
 		_ai_blunder_lbl.text = I18n.t("replay_ai_round_blunder_fmt", {"rate": bpct, "bad": int(s["blunders"]), "total": int(s["decisions"])})
 		_ai_blunder_lbl.add_theme_color_override("font_color", _blunder_rate_color(bpct))
 
-	var no_errs := bool(s["done"]) and (s["mistake_steps"] as Array).is_empty()
+	var total_global_errs := int(gs["inaccuracies"]) + int(gs["blunders"])
+	var no_global_errs := bool(gs["done"]) and total_global_errs == 0
 	if _ai_prev_err_btn != null and is_instance_valid(_ai_prev_err_btn):
-		_ai_prev_err_btn.disabled = no_errs
+		_ai_prev_err_btn.disabled = no_global_errs
 	if _ai_next_err_btn != null and is_instance_valid(_ai_next_err_btn):
-		_ai_next_err_btn.disabled = no_errs
+		_ai_next_err_btn.disabled = no_global_errs
 
 func _jump_mistake(direction: int) -> void:
 	SfxManager.play("hover")
 	_playing = false
-	var target := _analyzer.find_next_mistake(_player_seat(), _cur_step_idx, direction)
-	if target == -1:
+	if _round_analyzers.is_empty():
+		return
+	var hit := ReplayAnalyzer.find_next_mistake_global(_round_analyzers, _player_seat(), _cur_round_idx, _cur_step_idx, direction)
+	var target_r := int(hit.get("round", -1))
+	var target_s := int(hit.get("step", -1))
+	if target_r == -1 or target_s == -1:
 		_refresh_ai_summary_header()
 		_update_playback_labels()
 		return
-	_cur_step_idx = target
-	_render_board()
+	if target_r != _cur_round_idx:
+		_switch_round(target_r, target_s)
+	else:
+		_cur_step_idx = target_s
+		_render_board()
 
 func _jump_decision(direction: int) -> void:
 	SfxManager.play("hover")
@@ -1879,8 +2466,9 @@ func _render_ai_analysis(analysis: Dictionary) -> void:
 		return
 
 	var aka: bool = bool(analysis.get("aka", true))
+	var is_pending := bool(analysis.get("is_pending", false)) or (analysis.get("actual", {}) as Dictionary).is_empty()
 	var grade := str(analysis.get("grade", "good"))
-	var gcol := _grade_color(grade)
+	var gcol := NeonStyle.NEON_CYAN if is_pending else _grade_color(grade)
 	var is_prev := bool(analysis.get("is_review_prev", false))
 
 	# Verdict Summary Card
@@ -1895,26 +2483,27 @@ func _render_ai_analysis(analysis: Dictionary) -> void:
 	vhdr.add_theme_constant_override("separation", 4)
 	vvb.add_child(vhdr)
 	var glbl := Label.new()
-	glbl.text = I18n.t("replay_ai_grade_" + grade) + (" " + I18n.t("replay_ai_prev_tag") if is_prev else "")
+	glbl.text = I18n.t("bm_pending_ai") if is_pending else (I18n.t("replay_ai_grade_" + grade) + (" " + I18n.t("replay_ai_prev_tag") if is_prev else ""))
 	glbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	NeonStyle.apply_label(glbl, 12, gcol)
 	vhdr.add_child(glbl)
 
 	var best_c: Dictionary = analysis["best"]
-	var act_d: Dictionary = analysis["actual"]
+	var act_d: Dictionary = analysis.get("actual", {})
 	var act_pct := float(analysis.get("actual_prob", 0.0)) * 100.0
 	var best_pct := float(best_c.get("prob", 0.0)) * 100.0
 
 	# Actual vs Best line
-	var cmp_row := HBoxContainer.new()
-	cmp_row.add_theme_constant_override("separation", 4)
-	vvb.add_child(cmp_row)
-	var act_l := Label.new()
-	act_l.text = "%s: %s (%.1f%%)" % [I18n.t("replay_ai_actual"), _format_cand_label(act_d, aka), act_pct]
-	NeonStyle.apply_label(act_l, 12, Color.WHITE if bool(analysis["is_best"]) else gcol)
-	cmp_row.add_child(act_l)
+	if not is_pending:
+		var cmp_row := HBoxContainer.new()
+		cmp_row.add_theme_constant_override("separation", 4)
+		vvb.add_child(cmp_row)
+		var act_l := Label.new()
+		act_l.text = "%s: %s (%.1f%%)" % [I18n.t("replay_ai_actual"), _format_cand_label(act_d, aka), act_pct]
+		NeonStyle.apply_label(act_l, 12, Color.WHITE if bool(analysis.get("is_best", false)) else gcol)
+		cmp_row.add_child(act_l)
 
-	if not bool(analysis["is_best"]):
+	if is_pending or not bool(analysis.get("is_best", false)):
 		var best_row := HBoxContainer.new()
 		best_row.add_theme_constant_override("separation", 4)
 		vvb.add_child(best_row)
@@ -1938,15 +2527,15 @@ func _render_ai_analysis(analysis: Dictionary) -> void:
 	# Top-5 Candidates with Policy Softmax Probability Bars
 	var cands: Array = analysis["candidates"]
 	var actual_key := str(act_d.get("key", ""))
-	var shown_actual := false
+	var shown_actual := is_pending
 	var show_list: Array[Dictionary] = []
 	for i in range(mini(5, cands.size())):
 		var cd: Dictionary = cands[i]
-		if str(cd["key"]) == actual_key:
+		if actual_key != "" and str(cd["key"]) == actual_key:
 			shown_actual = true
 		show_list.append(cd)
 	# If the actual played move ranked outside Top-5, append it at the bottom for comparison
-	if not shown_actual:
+	if not shown_actual and actual_key != "":
 		for i in range(5, cands.size()):
 			if str(cands[i]["key"]) == actual_key:
 				show_list.append(cands[i])
@@ -1955,7 +2544,7 @@ func _render_ai_analysis(analysis: Dictionary) -> void:
 	for idx in range(show_list.size()):
 		var cd: Dictionary = show_list[idx]
 		var is_top := (int(cd.get("rank_idx", idx)) == 0)
-		var is_act := (str(cd["key"]) == actual_key)
+		var is_act := (actual_key != "" and str(cd["key"]) == actual_key)
 		var prob := float(cd.get("prob", 0.0))
 		var bar_col := NeonStyle.NEON_CYAN if is_top else (gcol if is_act else Color("#5e7499"))
 
@@ -2965,8 +3554,9 @@ func _render_3d_ai_bookmarks(_st: Dictionary, analysis: Dictionary, tile_slots: 
 	var act_tid := int(act_d.get("tile_id", -1))
 	var act_type := int(act_d.get("tile_type", -1))
 	var act_key := str(act_d.get("key", ""))
+	var is_pending := bool(analysis.get("is_pending", false)) or act_d.is_empty()
 	var grade := str(analysis.get("grade", "good"))
-	var gcol := _grade_color(grade)
+	var gcol := NeonStyle.NEON_CYAN if is_pending else _grade_color(grade)
 
 	for i in range(picks.size()):
 		var cd: Dictionary = picks[i]
@@ -3034,15 +3624,16 @@ func _render_3d_ai_bookmarks(_st: Dictionary, analysis: Dictionary, tile_slots: 
 
 	# Mark the player's actual played tile at the bottom edge of the tile
 	var act_slot := -1
-	for si in range(tile_slots.size()):
-		if int(tile_slots[si]["tid"]) == act_tid:
-			act_slot = si
-			break
-	if act_slot == -1 and act_type >= 0:
+	if not is_pending:
 		for si in range(tile_slots.size()):
-			if int(tile_slots[si]["type"]) == act_type:
+			if int(tile_slots[si]["tid"]) == act_tid:
 				act_slot = si
 				break
+		if act_slot == -1 and act_type >= 0:
+			for si in range(tile_slots.size()):
+				if int(tile_slots[si]["type"]) == act_type:
+					act_slot = si
+					break
 	if act_slot >= 0:
 		var aslot := tile_slots[act_slot]
 		var bar := ColorRect.new()
@@ -3058,13 +3649,14 @@ func _render_3d_claim_bookmarks(_st: Dictionary, analysis: Dictionary) -> void:
 	var aka := bool(analysis.get("aka", true))
 	var cands: Array = analysis.get("candidates", [])
 	var act_key := str(analysis.get("actual", {}).get("key", ""))
-	var gcol := _grade_color(str(analysis.get("grade", "good")))
+	var is_pending := bool(analysis.get("is_pending", false)) or act_key == ""
+	var gcol := NeonStyle.NEON_CYAN if is_pending else _grade_color(str(analysis.get("grade", "good")))
 
 	var show_cands: Array[Dictionary] = []
-	var has_act := false
+	var has_act := is_pending
 	for i in range(mini(4, cands.size())):
 		var cd: Dictionary = cands[i]
-		if str(cd.get("key", "")) == act_key:
+		if not is_pending and str(cd.get("key", "")) == act_key:
 			has_act = true
 		show_cands.append(cd)
 	if not has_act:
@@ -3076,7 +3668,7 @@ func _render_3d_claim_bookmarks(_st: Dictionary, analysis: Dictionary) -> void:
 	for idx in range(show_cands.size()):
 		var cd: Dictionary = show_cands[idx]
 		var is_top := (int(cd.get("rank_idx", idx)) == 0)
-		var is_act := (str(cd.get("key", "")) == act_key)
+		var is_act := (not is_pending) and (str(cd.get("key", "")) == act_key)
 		var prob := float(cd.get("prob", 0.0))
 		var bcol := NeonStyle.NEON_CYAN if is_top else (gcol if is_act else Color("#334a70"))
 
@@ -3310,6 +3902,7 @@ func _sync_replay_round_result(st: Dictionary) -> void:
 
 func _render_board() -> void:
 	_update_playback_labels()
+	_refresh_bookmark_btn()
 	if _arena == null:
 		return
 

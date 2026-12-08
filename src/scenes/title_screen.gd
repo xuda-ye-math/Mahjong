@@ -713,7 +713,7 @@ func _open_stats_modal() -> void:
 	foot_hb.add_theme_constant_override("separation", 14)
 	vb.add_child(foot_hb)
 
-	var replay_btn := NeonStyle.make_button(I18n.t("replay_open_btn"), NeonStyle.NEON_CYAN, Vector2(160, 32), 12)
+	var replay_btn := NeonStyle.make_button(I18n.t("replay_open_btn"), NeonStyle.NEON_CYAN, Vector2(150, 32), 12)
 	replay_btn.pressed.connect(func():
 		SfxManager.play("hover")
 		_stats_overlay.visible = false
@@ -722,7 +722,18 @@ func _open_stats_modal() -> void:
 	)
 	foot_hb.add_child(replay_btn)
 
-	var close_btn := NeonStyle.make_button(I18n.t("menu_close"), NeonStyle.NEON_AMBER, Vector2(140, 32), 12)
+	var bm_cnt := StatsManager.list_bookmarks().size()
+	var bm_btn_txt := "%s (%d)" % [I18n.t("bm_open_btn"), bm_cnt] if bm_cnt > 0 else I18n.t("bm_open_btn")
+	var bm_btn := NeonStyle.make_button(bm_btn_txt, NeonStyle.NEON_AMBER, Vector2(150, 32), 12)
+	bm_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		_stats_overlay.visible = false
+		if _replay_modal != null:
+			_replay_modal.open_bookmarks()
+	)
+	foot_hb.add_child(bm_btn)
+
+	var close_btn := NeonStyle.make_button(I18n.t("menu_close"), NeonStyle.NEON_CRIMSON, Vector2(120, 32), 12)
 	close_btn.pressed.connect(func():
 		SfxManager.play("hover")
 		_stats_overlay.visible = false

@@ -1,4 +1,5 @@
 extends Node
+const ReplayExporterCls := preload("res://src/core/replay_exporter.gd")
 ## Headless Scene & Autoload Integration Smoke Test.
 ## Run via: godot --headless --path /data/projects/Mahjong res://tests/smoke_scenes.tscn
 
@@ -321,6 +322,222 @@ func _ready() -> void:
 	else:
 		print("  [OK] CharacterSelectModal slider stayed rock-steady on penultimate char skin click (%f)" % cmodal._char_scroll_x)
 	cmodal.queue_free()
+
+	# 7. Verify 3D River Layout (called-Riichi carry-over + tsumogiri) & Pixel/HD face materials
+	var riv_single_called: Array = [
+		{"tile_id": 0, "is_riichi_tile": true, "called": true, "is_tsumogiri": false},
+		{"tile_id": 4, "is_riichi_tile": false, "called": false, "is_tsumogiri": true},
+		{"tile_id": 8, "is_riichi_tile": false, "called": false, "is_tsumogiri": false},
+	]
+	var lay1 := Table3DView.compute_river_layout(riv_single_called)
+	var riv_double_called: Array = [
+		{"tile_id": 0, "is_riichi_tile": true, "called": true, "is_tsumogiri": false},
+		{"tile_id": 4, "is_riichi_tile": false, "called": true, "is_tsumogiri": false},
+		{"tile_id": 12, "is_riichi_tile": false, "called": false, "is_tsumogiri": false},
+	]
+	var lay2 := Table3DView.compute_river_layout(riv_double_called)
+	if lay1.size() != 2 or int(lay1[0]["tile_id"]) != 4 or not bool(lay1[0]["is_riichi"]) or not bool(lay1[0]["is_tsumogiri"]) or bool(lay1[1]["is_riichi"]) or lay2.size() != 1 or int(lay2[0]["tile_id"]) != 12 or not bool(lay2[0]["is_riichi"]):
+		printerr("[FAIL] Table3DView.compute_river_layout called-Riichi / tsumogiri carry-over failed: lay1=%s lay2=%s" % [str(lay1), str(lay2)])
+		errs += 1
+	else:
+		print("  [OK] Table3DView.compute_river_layout carried Riichi tilt across called tiles & preserved tsumogiri")
+
+	var view_px := Table3DViewPixel.new()
+	var view_hd := Table3DViewHD.new()
+	add_child(view_px)
+	add_child(view_hd)
+	for pair in [["Pixel", view_px], ["HD", view_hd]]:
+		var sname: String = pair[0]
+		var v = pair[1]
+		var mat_ted: StandardMaterial3D = v._get_face_mat("5p", false, false)
+		var mat_tsu: StandardMaterial3D = v._get_face_mat("5p", false, true)
+		var mat_last: StandardMaterial3D = v._get_face_mat("5p", true, false)
+		var mat_last_tsu: StandardMaterial3D = v._get_face_mat("5p", true, true)
+		if mat_tsu.albedo_color.get_luminance() >= mat_ted.albedo_color.get_luminance() * 0.80 or v._mat_ivory_tsumogiri.albedo_color.get_luminance() >= v._mat_ivory.albedo_color.get_luminance() * 0.80:
+			printerr("[FAIL] %s tsumogiri material not noticeably darker than tedashi" % sname)
+			errs += 1
+		elif mat_last.albedo_color.b > 0.40 or not mat_last.emission_enabled or mat_last.emission_texture == null or mat_last_tsu.albedo_color.get_luminance() >= mat_last.albedo_color.get_luminance():
+			printerr("[FAIL] %s last-discard yellow/emission material check failed" % sname)
+			errs += 1
+		else:
+			v.sync_from_state({
+				"player_count": 4,
+				"local_seat": 0,
+				"current_turn": 1,
+				"last_discard_seat": 0,
+				"last_discard_tile_id": 8,
+				"round_wind": 0,
+				"round_index": 0,
+				"honba": 0,
+				"riichi_sticks": 0,
+				"wall_remaining": 66,
+				"aka_dora_enabled": true,
+				"dora_indicators": [32 * 4],
+				"scores": [25000, 25000, 25000, 25000],
+				"riichi": [true, false, false, false],
+				"hands": [[], [0, 1], [0, 1], [0, 1]],
+				"melds": [[], [], [], []],
+				"kitas": [[], [], [], []],
+				"discards": [riv_single_called, [], [], []],
+			})
+			print("  [OK] %s 3D table tsumogiri shading & deeper last-discard yellow verified" % sname)
+	view_px.queue_free()
+	view_hd.queue_free()
+
+	# 8. Verify ReplayExporter (Native JSON + 4P/3P Tenhou JSON + Brawl guard + Export dialog)
+	var tenhou_ready_round := parsed_replay.duplicate(true)
+	tenhou_ready_round["chars"] = [{"id": "roxy", "names": {"zh_CN": "洛琪希", "en": "Roxy"}}, {}, {}, {}]
+	var native_str := ReplayExporterCls.export_native_json(tenhou_ready_round)
+	var imp_native := ReplayImporter.parse_text(native_str)
+	var t4_res := ReplayExporterCls.export_tenhou_data(tenhou_ready_round)
+	var imp_tenhou := ReplayImporter.parse_text(str(t4_res.get("json", "")))
+	var sanma_replay := {
+		"player_count": 3,
+		"local_seat": 0,
+		"match_mode": "3p_east",
+		"timestamp": 1700000123,
+		"events": [
+			{
+				"event": "round_start", "player_count": 3, "match_mode": "3p_east",
+				"aka_dora_enabled": true, "kuitan_allowed": true, "round_wind": 0, "round_index": 0,
+				"dealer": 0, "honba": 0, "riichi_sticks": 0, "wall_remaining": 55,
+				"dora_indicators": [32 * 4], "scores": [35000, 35000, 35000],
+				"hands": [
+					MahjongTile.parse_hand_notation("19m123456p789s12z"),
+					MahjongTile.parse_hand_notation("111p222p333p44s11z"),
+					MahjongTile.parse_hand_notation("444s555s666s11m99s"),
+				],
+			},
+			{"event": "draw", "seat": 0, "tile": 31 * 4, "rinshan": false, "wall_remaining": 54},
+			{"event": "discard", "seat": 0, "tile": 31 * 4, "riichi": false, "tsumogiri": true, "scores": [35000, 35000, 35000], "riichi_sticks": 0},
+		],
+	}
+	var t3_res := ReplayExporterCls.export_tenhou_data(sanma_replay)
+	var imp_t3 := ReplayImporter.parse_text(str(t3_res.get("json", "")))
+	var brawl_exp := ReplayExporterCls.export_tenhou_data({"player_count": 4, "match_mode": "brawl_dual_2v2", "events": parsed_replay["events"]})
+	if not bool(imp_native.get("ok", false)) or (imp_native.get("meta", {}).get("chars", []) as Array).size() != 4 or not bool(t4_res.get("ok", false)) or not bool(imp_tenhou.get("ok", false)) or (imp_tenhou.get("events", []) as Array).is_empty() or not bool(t3_res.get("ok", false)) or not bool(imp_t3.get("ok", false)) or int(imp_t3.get("meta", {}).get("player_count", 0)) != 3 or bool(brawl_exp.get("ok", true)):
+		printerr("[FAIL] ReplayExporter verification failed: native=%s t4=%s imp_t4=%s t3=%s brawl=%s" % [str(imp_native.get("ok")), str(t4_res.get("ok")), str(imp_tenhou.get("ok")), str(t3_res.get("ok")), str(brawl_exp.get("ok"))])
+		errs += 1
+	else:
+		print("  [OK] ReplayExporter Native + 4P/3P Tenhou round-trip & Brawl Tenhou guard verified")
+
+	# 9. Verify Multi-Round Scroll Preservation, Whole-Hanchan Mistake Jump, Export Dialog, Bookmarks & Practice Resume
+	StatsManager.delete_all_bookmarks()
+	var multi_events: Array = []
+	for r_i in range(14):
+		var rs_base: Dictionary = (parsed_replay["events"][0] as Dictionary).duplicate(true)
+		rs_base["round_wind"] = r_i / 4
+		rs_base["round_index"] = r_i % 4
+		rs_base["honba"] = 0
+		multi_events.append(rs_base)
+		if r_i == 0 or r_i == 12:
+			multi_events.append({"event": "draw", "seat": 0, "tile": draw_5z, "rinshan": false, "wall_remaining": 67})
+			multi_events.append({"event": "discard", "seat": 0, "tile": cut_5p, "riichi": false, "tsumogiri": false, "scores": [25000, 25000, 25000, 25000], "riichi_sticks": 0})
+			multi_events.append({"event": "draw", "seat": 1, "tile": 33 * 4, "rinshan": false, "wall_remaining": 66})
+
+	var modal2 := ReplayModal.new()
+	add_child(modal2)
+	var parsed_multi_res := ReplayImporter.parse_text(JSON.stringify({
+		"player_count": 4, "local_seat": 0, "match_mode": "4p_south", "timestamp": 1700000999, "events": multi_events
+	}))
+	var multi_data: Dictionary = (parsed_multi_res["meta"] as Dictionary).duplicate(true)
+	multi_data["timestamp"] = 1700000999
+	multi_data["events"] = parsed_multi_res["events"]
+	modal2.visible = true
+	modal2._viewing_bookmark_id = ""
+	modal2._current_path = "smoke_multi_test"
+	modal2._current_data = multi_data
+	modal2._rounds.clear()
+	var cur_r: Dictionary = {}
+	for ev in multi_data["events"]:
+		if str(ev.get("event", "")) == "round_start":
+			if not cur_r.is_empty():
+				modal2._rounds.append(cur_r)
+			cur_r = {"start": ev, "steps": []}
+		elif not cur_r.is_empty():
+			(cur_r["steps"] as Array).append(ev)
+	if not cur_r.is_empty():
+		modal2._rounds.append(cur_r)
+	modal2._cur_round_idx = 0
+	modal2._cur_step_idx = 1
+	modal2._rebuild_round_analyzers()
+	modal2._show_viewer()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var max_sh := maxi(0, int(modal2._round_tabs_box.size.x) - int(modal2._round_scroll.size.x))
+	var keep_target := mini(max_sh, 100)
+	if max_sh <= 20 or modal2._round_tab_btns.size() <= 4:
+		printerr("[FAIL] ReplayModal round tabs did not overflow horizontally (vw=%.1f cw=%.1f)" % [modal2._round_scroll.size.x, modal2._round_tabs_box.size.x])
+		errs += 1
+	else:
+		# Pick a round tab visible within [keep_target, keep_target + vw]
+		var vw_sz := int(modal2._round_scroll.size.x)
+		var test_btn_idx := -1
+		for bi in range(modal2._round_tab_btns.size()):
+			var b: Button = modal2._round_tab_btns[bi]
+			if int(b.position.x) >= keep_target and int(b.position.x + b.size.x) <= keep_target + vw_sz:
+				test_btn_idx = bi
+				break
+		if test_btn_idx < 0:
+			printerr("[FAIL] Could not pick visible round tab inside [keep_target, keep_target+vw]")
+			errs += 1
+		else:
+			modal2._round_scroll.scroll_horizontal = keep_target
+			modal2._saved_round_scroll_h = keep_target
+			modal2._switch_round(test_btn_idx, 0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if abs(int(modal2._round_scroll.scroll_horizontal) - keep_target) > 4:
+				printerr("[FAIL] ReplayModal round scroll jumped on visible tab click (%d -> %d)" % [keep_target, int(modal2._round_scroll.scroll_horizontal)])
+				errs += 1
+			else:
+				print("  [OK] ReplayModal top round bar scroll preserved on visible round click (scroll=%d)" % int(modal2._round_scroll.scroll_horizontal))
+
+	modal2._switch_round(0, 1)
+	await get_tree().process_frame
+	modal2._jump_mistake(1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if modal2._cur_round_idx != 12 or modal2._cur_step_idx != 1 or int(modal2._round_scroll.scroll_horizontal) <= 0:
+		printerr("[FAIL] ReplayModal global forward mistake jump failed: round=%d step=%d scroll=%d" % [modal2._cur_round_idx, modal2._cur_step_idx, int(modal2._round_scroll.scroll_horizontal)])
+		errs += 1
+	else:
+		modal2._jump_mistake(-1)
+		if modal2._cur_round_idx != 0 or modal2._cur_step_idx != 1:
+			printerr("[FAIL] ReplayModal global backward mistake jump failed: round=%d step=%d" % [modal2._cur_round_idx, modal2._cur_step_idx])
+			errs += 1
+		else:
+			print("  [OK] ReplayModal whole-hanchan mistake jump (R0 <-> R12 across 11 clean rounds) & auto-scroll verified")
+
+	ReplayExporterCls.open_export_dialog(modal2, multi_data)
+	modal2._on_bookmark_btn_pressed()
+	var saved_bms := StatsManager.list_bookmarks()
+	if saved_bms.size() != 1:
+		printerr("[FAIL] Replay bookmark save failed: count=%d" % saved_bms.size())
+		errs += 1
+	else:
+		var bmid := str(saved_bms[0]["id"])
+		StatsManager.update_bookmark_note(bmid, "Test study note")
+		var reloaded_bms := StatsManager.list_bookmarks()
+		if reloaded_bms.is_empty() or str(reloaded_bms[0].get("note", "")) != "Test study note":
+			printerr("[FAIL] StatsManager bookmark note update failed")
+			errs += 1
+		else:
+			var snap_bm := ReplayAnalyzer.build_playable_snapshot(modal2._rounds[0], 1, 0)
+			GameSession.setup_training_from_bookmark(reloaded_bms[0], snap_bm)
+			var bm_train_node := (load("res://src/scenes/table_scene.tscn") as PackedScene).instantiate()
+			add_child(bm_train_node)
+			bm_train_node._on_training_bookmark_pressed()
+			var bms_after_train := StatsManager.list_bookmarks()
+			if bm_train_node.engine.phase == MatchEngine.Phase.MATCH_OVER or bm_train_node._train_save_bm_btn == null or bms_after_train.size() != 2:
+				printerr("[FAIL] Training bookmark save / bookmark-to-training resume failed: train_bms=%d" % bms_after_train.size())
+				errs += 1
+			else:
+				print("  [OK] Bookmarks CRUD, Replay -> Practice Resume & Training Mode bookmark verified (total=%d)" % bms_after_train.size())
+			bm_train_node.queue_free()
+	modal2.queue_free()
+	StatsManager.delete_all_bookmarks()
 
 	print("=== Smoke Test Complete (errors=%d) ===" % errs)
 	get_tree().quit(0 if errs == 0 else 1)

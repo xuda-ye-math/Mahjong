@@ -3,6 +3,8 @@ extends Node
 
 const STATS_PATH := "user://profile_stats.json"
 const REPLAY_DIR := "user://replays"
+const BOOKMARK_DIR := "user://bookmarks"
+const ReplayExporterCls := preload("res://src/core/replay_exporter.gd")
 
 const ALL_YAKU_KEYS: Array[String] = [
 	"yaku_riichi", "yaku_double_riichi", "yaku_ippatsu", "yaku_tsumo",
@@ -256,6 +258,130 @@ func delete_replay(fpath: String) -> bool:
 
 func delete_all_replays() -> int:
 	var abs_dir := ProjectSettings.globalize_path(REPLAY_DIR)
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return 0
+	var dir := DirAccess.open(abs_dir)
+	if dir == null:
+		return 0
+	var to_remove: Array[String] = []
+	dir.list_dir_begin()
+	var fname := dir.get_next()
+	while fname != "":
+		if not dir.current_is_dir() and fname.ends_with(".json"):
+			to_remove.append("%s/%s" % [abs_dir, fname])
+		fname = dir.get_next()
+	dir.list_dir_end()
+	var removed := 0
+	for p in to_remove:
+		if DirAccess.remove_absolute(p) == OK:
+			removed += 1
+	return removed
+
+# ==================== BOOKMARKS / STUDY COLLECTION (错题集) ====================
+
+var _bm_seq: int = 0
+
+func _bookmark_path_for_id(bm_id: String) -> String:
+	var safe_id := bm_id.strip_edges().replace("/", "_").replace("\\", "_").replace("..", "_")
+	return "%s/bm_%s.json" % [ProjectSettings.globalize_path(BOOKMARK_DIR), safe_id]
+
+func list_bookmarks() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var abs_dir := ProjectSettings.globalize_path(BOOKMARK_DIR)
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return out
+	var dir := DirAccess.open(abs_dir)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var fname := dir.get_next()
+	while fname != "":
+		if not dir.current_is_dir() and fname.ends_with(".json"):
+			var fpath := "%s/%s" % [abs_dir, fname]
+			var data = JSON.parse_string(FileAccess.get_file_as_string(fpath))
+			if typeof(data) == TYPE_DICTIONARY and data.has("round_data"):
+				var item: Dictionary = data
+				item["path"] = fpath
+				if str(item.get("id", "")) == "":
+					item["id"] = fname.trim_prefix("bm_").trim_suffix(".json")
+				out.append(item)
+		fname = dir.get_next()
+	dir.list_dir_end()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca := int(a.get("created_at", 0))
+		var cb := int(b.get("created_at", 0))
+		if ca != cb:
+			return ca > cb
+		return str(a.get("id", "")) > str(b.get("id", ""))
+	)
+	return out
+
+func find_bookmark_by_dedup_key(dedup_key: String) -> Dictionary:
+	if dedup_key == "":
+		return {}
+	for bm in list_bookmarks():
+		if str(bm.get("dedup_key", "")) == dedup_key:
+			return bm
+	return {}
+
+func save_bookmark(bm: Dictionary) -> Dictionary:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BOOKMARK_DIR))
+	var payload: Dictionary = ReplayExporterCls.sanitize_json_value(bm.duplicate(true))
+	var dkey := str(payload.get("dedup_key", ""))
+	if dkey != "":
+		var existing := find_bookmark_by_dedup_key(dkey)
+		if not existing.is_empty():
+			payload["id"] = str(existing["id"])
+			if str(payload.get("note", "")) == "" and str(existing.get("note", "")) != "" and not bool(payload.get("_overwrite_note", false)):
+				payload["note"] = str(existing["note"])
+			if int(existing.get("created_at", 0)) > 0:
+				payload["created_at"] = int(existing["created_at"])
+	payload.erase("_overwrite_note")
+	if str(payload.get("id", "")) == "":
+		_bm_seq += 1
+		payload["id"] = "%d_%d" % [int(Time.get_unix_time_from_system()), _bm_seq]
+	if int(payload.get("created_at", 0)) <= 0:
+		payload["created_at"] = int(Time.get_unix_time_from_system())
+	var fpath := _bookmark_path_for_id(str(payload["id"]))
+	payload.erase("path")
+	var f := FileAccess.open(fpath, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(payload, "  "))
+		f.close()
+	payload["path"] = fpath
+	return payload
+
+func update_bookmark_note(bm_id: String, note_text: String) -> bool:
+	var fpath := _bookmark_path_for_id(bm_id)
+	if not FileAccess.file_exists(fpath):
+		return false
+	var data = JSON.parse_string(FileAccess.get_file_as_string(fpath))
+	if typeof(data) != TYPE_DICTIONARY:
+		return false
+	var item: Dictionary = ReplayExporterCls.sanitize_json_value(data)
+	item["note"] = note_text.strip_edges()
+	var f := FileAccess.open(fpath, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(item, "  "))
+	f.close()
+	return true
+
+func delete_bookmark(bm_id_or_path: String) -> bool:
+	var abs_dir := ProjectSettings.globalize_path(BOOKMARK_DIR).simplify_path()
+	var abs_path := ""
+	if bm_id_or_path.ends_with(".json"):
+		abs_path = ProjectSettings.globalize_path(bm_id_or_path).simplify_path()
+	else:
+		abs_path = _bookmark_path_for_id(bm_id_or_path).simplify_path()
+	if not abs_path.begins_with(abs_dir + "/") or not abs_path.ends_with(".json"):
+		return false
+	if not FileAccess.file_exists(abs_path):
+		return false
+	return DirAccess.remove_absolute(abs_path) == OK
+
+func delete_all_bookmarks() -> int:
+	var abs_dir := ProjectSettings.globalize_path(BOOKMARK_DIR)
 	if not DirAccess.dir_exists_absolute(abs_dir):
 		return 0
 	var dir := DirAccess.open(abs_dir)

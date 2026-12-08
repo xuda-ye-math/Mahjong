@@ -411,6 +411,13 @@ func get_decision_steps(seat: int) -> Array[int]:
 			if has_call and ((not bool(opts.get("can_ron", false))) or did_call):
 				out.append(idx)
 
+	if not steps.is_empty():
+		var last_ev: Dictionary = steps[-1]
+		wall_rem = _apply_replay_event(eng, last_ev, wall_rem)
+		eng.wall.resize(maxi(0, wall_rem))
+		if str(last_ev.get("event", "")) == "discard" and int(last_ev.get("seat", -1)) != seat:
+			_step_furiten_state["%d:%d" % [seat, steps.size()]] = [eng.temp_furiten[seat], eng.riichi_furiten[seat]]
+
 	_decision_steps[seat] = out
 	_scan_cursor[seat] = 0
 	return out
@@ -442,40 +449,43 @@ func _analyze_exact_step(step_idx: int, seat: int) -> Dictionary:
 		return _cache[cache_key]
 
 	var steps: Array = _round_data.get("steps", [])
-	if step_idx < 1 or step_idx >= steps.size():
+	if step_idx < 1 or step_idx > steps.size():
 		var inv := {"valid": false}
 		_cache[cache_key] = inv
 		return inv
 
+	var is_frontier := (step_idx == steps.size())
 	var prev_ev: Dictionary = steps[step_idx - 1]
-	var next_ev: Dictionary = steps[step_idx]
+	var next_ev: Dictionary = steps[step_idx] if not is_frontier else {}
 	var ptype := str(prev_ev.get("event", ""))
 	if ptype == "draw" and prev_ev.has("tenpai"):
 		var inv := {"valid": false}
 		_cache[cache_key] = inv
 		return inv
 	var pseat := int(prev_ev.get("seat", -1))
-	var nseat := int(next_ev.get("seat", -1))
+	var nseat := int(next_ev.get("seat", -1)) if not is_frontier else seat
 
 	var result: Dictionary = {"valid": false}
 
 	# Case 1: Self discard / riichi / kita / ankan / shouminkan decision by `seat`
 	if (ptype == "draw" or ptype == "chi" or ptype == "pon") and pseat == seat and nseat == seat:
-		var actual := _extract_actual_self_action(next_ev)
-		if not actual.is_empty():
+		var actual := {} if is_frontier else _extract_actual_self_action(next_ev)
+		if is_frontier or not actual.is_empty():
 			var eng := build_engine_at(_round_data, step_idx)
 			var acts := eng.get_self_actions(seat)
 			var allow_riichi_choice := (not (acts.get("ankan_types", []) as Array).is_empty()) or (not (acts.get("kita_tiles", []) as Array).is_empty())
 			if (not eng.is_riichi[seat] or allow_riichi_choice) and not bool(acts.get("can_tsumo", false)):
 				var raw := NnAi3P.analyze_self_action(eng, seat, acts, "master") if eng.rules.is_sanma() else NnAi4P.analyze_self_action(eng, seat, acts, "master")
 				if bool(raw.get("valid", false)):
-					result = _finalize_analysis(raw, actual, step_idx, eng.rules.aka_dora_enabled)
+					result = _finalize_pending_analysis(raw, step_idx, eng.rules.aka_dora_enabled) if is_frontier else _finalize_analysis(raw, actual, step_idx, eng.rules.aka_dora_enabled)
 
 	# Case 2: Claim decision (chi / pon / daiminkan / skip) by `seat` on another seat's discard
 	elif ptype == "discard" and pseat != seat:
 		var claim_tid := int(prev_ev.get("tile", -1))
-		var actual := _extract_actual_claim_action(next_ev, seat, claim_tid)
-		if not actual.is_empty() and not bool(actual.get("overridden", false)):
+		var actual := {} if is_frontier else _extract_actual_claim_action(next_ev, seat, claim_tid)
+		if is_frontier or (not actual.is_empty() and not bool(actual.get("overridden", false))):
+			if not _decision_steps.has(seat):
+				get_decision_steps(seat)
 			var eng := build_engine_at(_round_data, step_idx)
 			var fk := "%d:%d" % [seat, step_idx]
 			if _step_furiten_state.has(fk):
@@ -491,11 +501,11 @@ func _analyze_exact_step(step_idx: int, seat: int) -> Dictionary:
 				eng.submitted_claims.clear()
 				var opts := eng.get_claim_options(seat)
 				var has_call := bool(opts.get("can_pon", false)) or bool(opts.get("can_daiminkan", false)) or not (opts.get("chi_combos", []) as Array).is_empty()
-				var did_call := str(actual.get("action", "")) in ["chi", "pon", "daiminkan"]
+				var did_call := (not is_frontier) and (str(actual.get("action", "")) in ["chi", "pon", "daiminkan"])
 				if has_call and ((not bool(opts.get("can_ron", false))) or did_call):
 					var raw := NnAi3P.analyze_claim_action(eng, seat, opts, "master") if eng.rules.is_sanma() else NnAi4P.analyze_claim_action(eng, seat, opts, "master")
 					if bool(raw.get("valid", false)):
-						result = _finalize_analysis(raw, actual, step_idx, eng.rules.aka_dora_enabled)
+						result = _finalize_pending_analysis(raw, step_idx, eng.rules.aka_dora_enabled) if is_frontier else _finalize_analysis(raw, actual, step_idx, eng.rules.aka_dora_enabled)
 
 	_cache[cache_key] = result
 	return result
@@ -522,6 +532,7 @@ static func _finalize_analysis(raw: Dictionary, actual: Dictionary, decision_ste
 		"seat": int(raw["seat"]),
 		"decision_step": decision_step,
 		"is_review_prev": false,
+		"is_pending": false,
 		"aka": aka,
 		"best": best,
 		"candidates": cands,
@@ -531,6 +542,26 @@ static func _finalize_analysis(raw: Dictionary, actual: Dictionary, decision_ste
 		"actual_rank": actual_rank,
 		"is_best": is_best,
 		"grade": grade,
+		"called_tile_id": int(raw.get("called_tile_id", -1)),
+	}
+
+static func _finalize_pending_analysis(raw: Dictionary, decision_step: int, aka: bool) -> Dictionary:
+	return {
+		"valid": true,
+		"kind": raw["kind"],
+		"seat": int(raw["seat"]),
+		"decision_step": decision_step,
+		"is_review_prev": false,
+		"is_pending": true,
+		"aka": aka,
+		"best": raw["best"],
+		"candidates": raw["candidates"],
+		"actual": {},
+		"actual_prob": 0.0,
+		"actual_delta": 0.0,
+		"actual_rank": -1,
+		"is_best": false,
+		"grade": "pending",
 		"called_tile_id": int(raw.get("called_tile_id", -1)),
 	}
 
@@ -644,11 +675,14 @@ static func aggregate_summaries(analyzers: Array, seat: int) -> Dictionary:
 		"blunder_rate": (float(blunders) / float(decisions)) if decisions > 0 else 0.0,
 	}
 
-func find_next_mistake(seat: int, cur_step: int, direction: int = 1) -> int:
-	## Ensures full round is scanned for `seat`, then returns the next/prev inaccuracy/mistake step (or -1).
+func ensure_scanned(seat: int) -> void:
 	var dsteps := get_decision_steps(seat)
 	while int(_scan_cursor.get(seat, 0)) < dsteps.size():
 		step_background_scan(seat, 16)
+
+func find_next_mistake(seat: int, cur_step: int, direction: int = 1) -> int:
+	## Ensures full round is scanned for `seat`, then returns the next/prev inaccuracy/mistake step (or -1).
+	ensure_scanned(seat)
 	var summary := get_round_summary(seat)
 	var mistakes: Array = summary["mistake_steps"]
 	if mistakes.is_empty():
@@ -663,3 +697,149 @@ func find_next_mistake(seat: int, cur_step: int, direction: int = 1) -> int:
 			if int(mistakes[i]) < cur_step:
 				return int(mistakes[i])
 		return int(mistakes[mistakes.size() - 1])
+
+static func find_next_mistake_global(analyzers: Array, seat: int, cur_round: int, cur_step: int, direction: int = 1) -> Dictionary:
+	## Searches for the next/previous mistake across ALL rounds in the match (wrapping around the hanchan).
+	var total_r := analyzers.size()
+	if total_r <= 0:
+		return {"round": -1, "step": -1}
+	var r_cur := clampi(cur_round, 0, total_r - 1)
+
+	if direction >= 0:
+		var cur_an := analyzers[r_cur] as ReplayAnalyzer
+		if cur_an != null:
+			cur_an.ensure_scanned(seat)
+			var cur_mistakes: Array = cur_an.get_round_summary(seat)["mistake_steps"]
+			for ms in cur_mistakes:
+				if int(ms) > cur_step:
+					return {"round": r_cur, "step": int(ms)}
+		for off in range(1, total_r + 1):
+			var r_i := (r_cur + off) % total_r
+			var an := analyzers[r_i] as ReplayAnalyzer
+			if an == null:
+				continue
+			an.ensure_scanned(seat)
+			var mistakes: Array = an.get_round_summary(seat)["mistake_steps"]
+			if not mistakes.is_empty():
+				return {"round": r_i, "step": int(mistakes[0])}
+		return {"round": -1, "step": -1}
+	else:
+		var cur_an := analyzers[r_cur] as ReplayAnalyzer
+		if cur_an != null:
+			cur_an.ensure_scanned(seat)
+			var cur_mistakes: Array = cur_an.get_round_summary(seat)["mistake_steps"]
+			for i in range(cur_mistakes.size() - 1, -1, -1):
+				if int(cur_mistakes[i]) < cur_step:
+					return {"round": r_cur, "step": int(cur_mistakes[i])}
+		for off in range(1, total_r + 1):
+			var r_i := (r_cur - off + total_r) % total_r
+			var an := analyzers[r_i] as ReplayAnalyzer
+			if an == null:
+				continue
+			an.ensure_scanned(seat)
+			var mistakes: Array = an.get_round_summary(seat)["mistake_steps"]
+			if not mistakes.is_empty():
+				return {"round": r_i, "step": int(mistakes[mistakes.size() - 1])}
+		return {"round": -1, "step": -1}
+
+static func build_playable_snapshot(round_data: Dictionary, step_idx: int, pov_seat: int = 0) -> Dictionary:
+	## Reconstructs a full playable MatchEngine snapshot (including live wall & dead_wall)
+	## so Training Mode can resume directly from any replay or bookmark state.
+	var rs: Dictionary = round_data.get("start", {})
+	var steps: Array = round_data.get("steps", [])
+	var n := clampi(step_idx, 0, steps.size())
+	var init := _init_engine_from_start(rs, n)
+	var eng: MatchEngine = init["eng"]
+	var wall_rem: int = int(init["wall_rem"])
+
+	var raw_wall: Array = rs.get("wall", [])
+	var raw_dw: Array = rs.get("dead_wall", [])
+	var has_full_wall := not raw_wall.is_empty()
+	if has_full_wall:
+		eng.wall = []
+		for wt in raw_wall:
+			eng.wall.append(int(wt))
+		if raw_dw.size() >= 14:
+			eng.dead_wall = []
+			for dt in raw_dw:
+				eng.dead_wall.append(int(dt))
+
+	for idx in range(n):
+		var ev: Dictionary = steps[idx]
+		var etype := str(ev.get("event", ""))
+		if etype == "draw" and not ev.has("tenpai") and has_full_wall:
+			var tid := int(ev.get("tile", -1))
+			if bool(ev.get("rinshan", false)):
+				if eng.dead_wall.size() >= 4:
+					eng.dead_wall[0] = eng.dead_wall[1]
+					eng.dead_wall[1] = eng.dead_wall[2]
+					eng.dead_wall[2] = eng.dead_wall[3]
+					eng.dead_wall[3] = eng.wall.pop_front() if not eng.wall.is_empty() else -1
+			elif not eng.wall.is_empty():
+				if eng.wall[-1] == tid:
+					eng.wall.pop_back()
+				else:
+					var wi := eng.wall.rfind(tid)
+					if wi >= 0:
+						eng.wall.remove_at(wi)
+					else:
+						eng.wall.pop_back()
+		wall_rem = _apply_replay_event(eng, ev, wall_rem)
+
+	if not has_full_wall:
+		# Synthesize remaining unseen tiles for imported replays without stored wall
+		var used := {}
+		for s in range(eng.player_count):
+			for t in eng.hands[s]:
+				used[int(t)] = true
+			for d in eng.discards[s]:
+				used[int(d["tile_id"])] = true
+			for m in eng.melds[s]:
+				for mt in m.get("tiles", []):
+					used[int(mt)] = true
+			for kt in eng.kitas[s]:
+				used[int(kt)] = true
+		for di in eng.get_dora_indicators():
+			used[int(di)] = true
+		var pool: Array[int] = []
+		for tid in range(136):
+			var tp := tid >> 2
+			if eng.rules.is_sanma() and tp >= 1 and tp <= 7:
+				continue
+			if not used.has(tid):
+				pool.append(tid)
+		for i in range(pool.size() - 1, 0, -1):
+			var j := eng.rng.randi_range(0, i)
+			var tmp := pool[i]
+			pool[i] = pool[j]
+			pool[j] = tmp
+		for slot in range(14):
+			if slot >= 4 and slot < 4 + eng.dora_count:
+				continue
+			if not pool.is_empty():
+				eng.dead_wall[slot] = pool.pop_back()
+		eng.wall.clear()
+		var target_w := mini(wall_rem, pool.size())
+		for _wi in range(target_w):
+			eng.wall.append(pool.pop_back())
+
+	if eng.phase == MatchEngine.Phase.WAIT_CLAIMS and eng.last_discard_seat >= 0:
+		eng.pending_claim_seats.clear()
+		eng.submitted_claims.clear()
+		eng.chankan_mode = false
+		for s in range(eng.player_count):
+			if s == eng.last_discard_seat:
+				continue
+			var opts := eng._compute_claim_options(s, eng.last_discard_seat, eng.last_discard_tile_id, false)
+			if bool(opts.get("has_any", false)):
+				eng.pending_claim_seats.append(s)
+		if eng.pending_claim_seats.is_empty():
+			eng._resolve_no_claims(eng.last_discard_seat)
+		elif not (pov_seat in eng.pending_claim_seats):
+			eng.submitted_claims.clear()
+	var out_snap := eng.export_snapshot()
+	var rlog: Array = [rs.duplicate(true)]
+	for idx in range(n):
+		rlog.append((steps[idx] as Dictionary).duplicate(true))
+	out_snap["_resume_replay_log"] = rlog
+	return out_snap

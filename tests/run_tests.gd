@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_replay_blunder_and_global_metrics()
 	_test_daiminkan_and_kuikae_and_snapshot()
 	_test_brawl_and_shouminkan_fixes()
+	_test_global_mistakes_and_frontier_and_calls()
 	print("===============================================")
 	print("Passed: %d | Failed: %d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -158,7 +159,20 @@ func _test_i18n_and_characters() -> void:
 		var txt := FileAccess.get_file_as_string("res://data/i18n/%s.json" % code)
 		var parsed = JSON.parse_string(txt)
 		_assert_true(typeof(parsed) == TYPE_DICTIONARY and parsed.has("game_title") and parsed.has("yaku_riichi"), "Locale %s valid" % code)
-		for rk in ["replay_ai_round_rate_fmt", "replay_ai_round_blunder_fmt", "replay_ai_global_rate_fmt", "replay_ai_global_blunder_fmt", "replay_ai_global_scanning", "replay_ai_global_no_decisions", "replay_ai_prev_err", "replay_ai_next_err"]:
+		for rk in [
+			"replay_ai_round_rate_fmt", "replay_ai_round_blunder_fmt", "replay_ai_global_rate_fmt",
+			"replay_ai_global_blunder_fmt", "replay_ai_global_scanning", "replay_ai_global_no_decisions",
+			"replay_ai_prev_err", "replay_ai_next_err",
+			"replay_export_btn", "replay_export_short", "replay_export_title",
+			"replay_export_fmt_native", "replay_export_fmt_tenhou",
+			"replay_export_copy", "replay_export_copied", "replay_export_save",
+			"replay_export_saved_fmt", "replay_export_save_err", "replay_export_tenhou_unavail",
+			"bm_tab_replays", "bm_tab_bookmarks", "bm_open_btn", "bm_add_btn", "bm_saved_btn",
+			"bm_add_tip", "bm_saved_tip", "bm_empty", "bm_clear_all", "bm_clear_confirm",
+			"bm_filter_all", "bm_filter_mistakes", "bm_filter_training", "bm_src_replay", "bm_src_training",
+			"bm_review_btn", "bm_practice_btn", "bm_note_btn", "bm_note_title", "bm_note_ph",
+			"bm_note_save", "bm_remove_btn", "bm_pending_ai", "bm_note_prefix",
+		]:
 			_assert_true(parsed.has(rk), "Locale %s contains %s" % [code, rk])
 
 	# Verify all 10 character manifests exist and parse cleanly
@@ -946,3 +960,106 @@ func _test_brawl_and_shouminkan_fixes() -> void:
 	eng1.brawl_pot = 0
 	eng1.phase = MatchEngine.Phase.ROUND_OVER
 	_assert_true(not eng1.advance_next_round(), "1v1 duel ends once 100,000 pot reaches 0")
+
+func _test_global_mistakes_and_frontier_and_calls() -> void:
+	# 1. Cross-round global mistake navigation (forward, backward, wrapping, skipping clean rounds)
+	var hand0_bad := MahjongTile.parse_hand_notation("123m456p78s11124z")
+	var draw_5z := 31 * 4 + 1
+	var cut_5p_bad := hand0_bad[4]
+	var round_with_mistake := {
+		"start": {
+			"event": "round_start", "player_count": 4, "match_mode": "4p_east",
+			"aka_dora_enabled": true, "kuitan_allowed": true, "round_wind": 0, "round_index": 0,
+			"dealer": 0, "honba": 0, "riichi_sticks": 0, "wall_remaining": 68,
+			"dora_indicators": [32 * 4], "scores": [25000, 25000, 25000, 25000],
+			"hands": [
+				hand0_bad,
+				MahjongTile.parse_hand_notation("123456789p1234z"),
+				MahjongTile.parse_hand_notation("123456789m1234z"),
+				MahjongTile.parse_hand_notation("11223344556677s"),
+			],
+		},
+		"steps": [
+			{"event": "draw", "seat": 0, "tile": draw_5z, "rinshan": false, "wall_remaining": 67},
+			{"event": "discard", "seat": 0, "tile": cut_5p_bad, "riichi": false, "tsumogiri": false, "scores": [25000, 25000, 25000, 25000], "riichi_sticks": 0},
+			{"event": "draw", "seat": 1, "tile": 33 * 4, "rinshan": false, "wall_remaining": 66},
+		],
+	}
+	var round_empty := {
+		"start": round_with_mistake["start"].duplicate(true),
+		"steps": [],
+	}
+	var an0 := ReplayAnalyzer.new()
+	an0.bind_round(round_with_mistake, "test_r0")
+	var an1 := ReplayAnalyzer.new()
+	an1.bind_round(round_empty, "test_r1")
+	var an2 := ReplayAnalyzer.new()
+	an2.bind_round(round_with_mistake.duplicate(true), "test_r2")
+	var analyzers := [an0, an1, an2]
+
+	var j1 := ReplayAnalyzer.find_next_mistake_global(analyzers, 0, 0, 0, 1)
+	_assert_eq(int(j1["round"]), 0, "Global jump forward from R0 step 0 hits R0 mistake")
+	_assert_eq(int(j1["step"]), 1, "Global jump forward from R0 step 0 hits step 1")
+
+	var j2 := ReplayAnalyzer.find_next_mistake_global(analyzers, 0, 0, 1, 1)
+	_assert_eq(int(j2["round"]), 2, "Global jump forward from R0 skips clean R1 and reaches R2")
+	_assert_eq(int(j2["step"]), 1, "Global jump forward into R2 lands on step 1")
+
+	var j3 := ReplayAnalyzer.find_next_mistake_global(analyzers, 0, 2, 1, 1)
+	_assert_eq(int(j3["round"]), 0, "Global jump forward from last mistake wraps to R0")
+
+	var jb1 := ReplayAnalyzer.find_next_mistake_global(analyzers, 0, 2, 1, -1)
+	_assert_eq(int(jb1["round"]), 0, "Global jump backward from R2 skips clean R1 and reaches R0")
+
+	var jb2 := ReplayAnalyzer.find_next_mistake_global(analyzers, 0, 0, 1, -1)
+	_assert_eq(int(jb2["round"]), 2, "Global jump backward from R0 first mistake wraps to R2")
+
+	# 2. Frontier analysis (step_idx == steps.size()) for live Training bookmarks + build_playable_snapshot
+	var live_round := {
+		"start": round_with_mistake["start"].duplicate(true),
+		"steps": [
+			{"event": "draw", "seat": 0, "tile": draw_5z, "rinshan": false, "wall_remaining": 67},
+		],
+	}
+	var an_front := ReplayAnalyzer.new()
+	an_front.bind_round(live_round, "test_live")
+	var front_res := an_front.analyze_step(1, 0)
+	_assert_true(bool(front_res.get("valid", false)), "Frontier training step (steps.size()) produces valid NN analysis")
+	_assert_eq(str(front_res.get("grade", "")), "pending", "Frontier training step grade is pending")
+	_assert_true((front_res.get("candidates", []) as Array).size() >= 1, "Frontier training step yields >= 1 AI candidates")
+
+	var snap_live := ReplayAnalyzer.build_playable_snapshot(live_round, 1, 0)
+	var restored := MatchEngine.new()
+	restored.start_match(RulesConfig.from_mode("4p_east"), 1234)
+	restored.restore_snapshot(snap_live)
+	_assert_eq(int(restored.hands[0].size()), 14, "build_playable_snapshot restores 14-tile drawn hand for Training resume")
+	_assert_eq(int(restored.phase), int(MatchEngine.Phase.WAIT_SELF_ACTION), "build_playable_snapshot restores WAIT_SELF_ACTION phase")
+
+	# 3. ReplayImporter Tenhou daiminkan + kita + tsumogiri parsing
+	var tenhou_kan_json := JSON.stringify({
+		"rule": {"disp": "四東喰赤", "aka": 1},
+		"name": ["P0", "P1", "P2", "P3"],
+		"log": [[
+			[0, 0, 0],
+			[25000, 25000, 25000, 25000],
+			[45],
+			[],
+			[11, 11, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22], [23], [60],
+			[24, 24, 24, 25, 25, 25, 26, 26, 26, 27, 27, 28, 28], [29], [60],
+			[31, 31, 31, 32, 32, 32, 33, 33, 33, 34, 34, 35, 35], ["m11111111", 36], [0, 60],
+			[11, 12, 13, 41, 41, 41, 42, 42, 42, 43, 43, 44, 44], [46], [11],
+			["流局", [0, 0, 0, 0]]
+		]],
+	})
+	var imp_res := ReplayImporter.parse_text(tenhou_kan_json)
+	_assert_true(bool(imp_res.get("ok", false)), "Tenhou replay with daiminkan dummy-0 and tsumogiri parses cleanly")
+	var seen_dm := false
+	var seen_tsumo := false
+	for ev in imp_res.get("events", []):
+		if str(ev.get("event", "")) == "daiminkan":
+			seen_dm = true
+		elif str(ev.get("event", "")) == "discard" and bool(ev.get("tsumogiri", false)):
+			seen_tsumo = true
+	_assert_true(seen_dm, "Tenhou import emitted daiminkan event")
+	_assert_true(seen_tsumo, "Tenhou import emitted tsumogiri=true on code 60 discard")
+	print("  [GlobalMistakes + Frontier + TenhouDaiminkan] verified")
