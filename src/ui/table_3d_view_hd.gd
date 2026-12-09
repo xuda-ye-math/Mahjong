@@ -108,6 +108,9 @@ func _apply_tile_back_color(color_id: String = "") -> void:
 		)
 	if _mat_jade_back != null:
 		_mat_jade_back.albedo_texture = TileAtlas.get_hd_back_tex(color_id)
+		var is_ginkgo := (Settings.tile_back_color if color_id == "" else color_id) == "jade_ginkgo"
+		_mat_jade_back.roughness = 0.32 if is_ginkgo else 0.48
+		_mat_jade_back.metallic = 0.16 if is_ginkgo else 0.05
 
 func _compute_native_vp_size() -> Vector2i:
 	var win_sz := get_tree().root.size if get_tree() != null and get_tree().root != null else Vector2i(1920, 1080)
@@ -196,8 +199,8 @@ func _init_shared_materials() -> void:
 	_mat_jade_back = StandardMaterial3D.new()
 	_mat_jade_back.albedo_texture = TileAtlas.get_hd_back_tex()
 	_mat_jade_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_mat_jade_back.roughness = 0.48
-	_mat_jade_back.metallic = 0.05
+	_mat_jade_back.roughness = 0.32 if Settings.tile_back_color == "jade_ginkgo" else 0.48
+	_mat_jade_back.metallic = 0.16 if Settings.tile_back_color == "jade_ginkgo" else 0.05
 
 	var sh := Shader.new()
 	sh.code = """

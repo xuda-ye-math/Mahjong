@@ -60,6 +60,9 @@ var _seat_panels: Array[PanelContainer] = []
 var _seat_avatars: Array[AnimatedPortrait] = []
 var _seat_wind_lbls: Array[Label] = []
 var _seat_name_lbls: Array[Label] = []
+var _seat_score_lbls: Array[Label] = []
+var _seat_normal_styles: Array[StyleBoxTexture] = []
+var _seat_active_styles: Array[StyleBoxTexture] = []
 var _seat_bubbles: Array[PanelContainer] = []
 var _seat_bubble_lbls: Array[Label] = []
 var _seat_bubble_timers: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -323,50 +326,50 @@ func _build_scene_tree() -> void:
 
 	_build_settings_overlay()
 
+# Fixed-size, nearest-filtered match art. Dynamic data remains in Godot labels.
+func _match_art_style(file: String) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = load("res://assets/ui/match/" + file) as Texture2D
+	sb.content_margin_left = 0
+	sb.content_margin_right = 0
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	return sb
+
+func _match_label(parent: Control, rect: Rect2, color: Color = Color.WHITE) -> Label:
+	var lbl := Label.new()
+	NeonStyle.apply_label(lbl, 12, color)
+	lbl.position = rect.position
+	lbl.size = rect.size
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(lbl)
+	return lbl
+
 func _build_dora_tray() -> void:
 	_dora_tray = PanelContainer.new()
 	_dora_tray.position = Vector2(10, 8)
-	_dora_tray.size = Vector2(156, 62)
-	var sb := StyleBoxTexture.new()
-	sb.texture = NeonStyle.make_rounded_bezel_tex(80, 36, 5.5)
-	sb.texture_margin_left = 0
-	sb.texture_margin_right = 0
-	sb.texture_margin_top = 0
-	sb.texture_margin_bottom = 0
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 6
+	_dora_tray.size = Vector2(174, 76)
 	_dora_tray.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_dora_tray.add_theme_stylebox_override("panel", sb)
+	_dora_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dora_tray.add_theme_stylebox_override("panel", _match_art_style("dora_frame.png"))
 	_shake_root.add_child(_dora_tray)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
-	_dora_tray.add_child(vb)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 4)
-	vb.add_child(hdr)
-
-	var pip := ColorRect.new()
-	pip.custom_minimum_size = Vector2(4, 4)
-	pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pip.color = NeonStyle.NEON_AMBER
-	hdr.add_child(pip)
-
-	_dora_lbl = Label.new()
-	NeonStyle.apply_label(_dora_lbl, 12, NeonStyle.NEON_AMBER)
-	hdr.add_child(_dora_lbl)
-
-	var well := PanelContainer.new()
-	well.add_theme_stylebox_override("panel", NeonStyle.panel(Color("#2d436e"), Color("#080d18", 0.96), 1, 6))
-	vb.add_child(well)
-
+	var content := Control.new()
+	content.custom_minimum_size = Vector2(174, 76)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dora_tray.add_child(content)
+	_dora_lbl = _match_label(content, Rect2(22, 4, 130, 19), Color("#ffe0a1"))
+	_dora_lbl.add_theme_font_size_override("font_size", 14)
 	_dora_box = HBoxContainer.new()
+	_dora_box.position = Vector2(12, 26)
+	_dora_box.size = Vector2(150, 36)
 	_dora_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_dora_box.add_theme_constant_override("separation", 2)
-	well.add_child(_dora_box)
+	_dora_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dora_box.add_theme_constant_override("separation", 3)
+	content.add_child(_dora_box)
 
 func _build_top_bar() -> void:
 	_top_bar = HBoxContainer.new()
@@ -376,6 +379,10 @@ func _build_top_bar() -> void:
 	_shake_root.add_child(_top_bar)
 
 	_btn_settings = NeonStyle.make_button("", Color("#8698b5"), Vector2(36, 36), 12)
+	_btn_settings.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_btn_settings.add_theme_stylebox_override("normal", _match_art_style("settings_normal.png"))
+	_btn_settings.add_theme_stylebox_override("hover", _match_art_style("settings_hover.png"))
+	_btn_settings.add_theme_stylebox_override("pressed", _match_art_style("settings_pressed.png"))
 	_btn_settings.pressed.connect(func():
 		SfxManager.play("hover")
 		_open_settings_overlay()
@@ -394,66 +401,118 @@ func _build_top_bar() -> void:
 	_top_bar.add_child(_btn_settings)
 
 func _build_seat_huds() -> void:
-	# All 4 players share the exact same compact vertical portrait card style (84x88),
-	# with Top seat positioned cleanly over the top rail/margin so ZERO top-opponent tiles are occluded!
+	# Phase 3.5: matched square portraits, taller top shell and optical text centering.
+	# Reserve the original compact top footprint for training/brawl controls.
+	var compact_top := _is_training_mode or GameSession.brawl_mode != ""
 	var rects := [
-		Rect2(12, 366, 84, 88),   # 0: Player (aligned on outer left margin — zero meld occlusion!)
-		Rect2(864, 174, 84, 88),  # 1: Right (Shimocha)
-		Rect2(438, 4, 84, 88),    # 2: Top (Toimen - exact same size & style as other 3 players!)
-		Rect2(12, 174, 84, 88),   # 3: Left (Kamicha)
+		Rect2(8, 350, 100, 132),
+		Rect2(852, 154, 100, 132),
+		Rect2(438, 4, 84, 88) if compact_top else Rect2(356, 2, 248, 84),
+		Rect2(8, 154, 100, 132),
 	]
+	var kinds := ["self", "right", "compact" if compact_top else "top", "left"]
 	var bubble_pos := [
-		Vector2(102, 376),
-		Vector2(674, 174),
-		Vector2(528, 16),
-		Vector2(102, 174),
+		Vector2(110, 370), Vector2(668, 174),
+		Vector2(528, 16) if compact_top else Vector2(610, 16), Vector2(110, 174),
 	]
-
 	_seat_panels.clear()
 	_seat_avatars.clear()
 	_seat_wind_lbls.clear()
 	_seat_name_lbls.clear()
+	_seat_score_lbls.clear()
+	_seat_normal_styles.clear()
+	_seat_active_styles.clear()
 	_seat_bubbles.clear()
 	_seat_bubble_lbls.clear()
 
 	for s in range(4):
 		var prof := seat_chars[s % seat_chars.size()]
+		var kind: String = kinds[s]
+		var normal_style := _match_art_style("seat_%s_normal.png" % kind)
+		var active_style := _match_art_style("seat_%s_active.png" % kind)
+		_seat_normal_styles.append(normal_style)
+		_seat_active_styles.append(active_style)
 		var pnl := PanelContainer.new()
 		pnl.position = rects[s].position
 		pnl.size = rects[s].size
-		pnl.add_theme_stylebox_override("panel", NeonStyle.panel(prof.accent_color, Color("#0c1324", 0.96), 2, 4))
+		pnl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pnl.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		pnl.add_theme_stylebox_override("panel", normal_style)
 		_shake_root.add_child(pnl)
 		_seat_panels.append(pnl)
+		var content := Control.new()
+		content.custom_minimum_size = rects[s].size
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pnl.add_child(content)
 
-		var av_wrap := Control.new()
+		# Align each square with its actual painted well, not the outer panel.
+		var avatar_rect := Rect2(20, 15, 60, 60)
+		var wind_rect := Rect2(67, 8, 24, 24)
+		var name_rect := Rect2(11, 79, 78, 16)
+		var score_rect := Rect2(14, 102, 72, 16)
+		if kind == "top":
+			# The 84px-tall shell contains the full 60x60 portrait and its own inset border.
+			avatar_rect = Rect2(16, 11, 60, 60)
+			wind_rect = Rect2(82, 12, 24, 24)
+			name_rect = Rect2(106, 12, 128, 20)
+			# Painted score well spans x116..200, y48..68 (center 158.5,58.5).
+			score_rect = Rect2(119, 49, 79, 18)
+		elif kind == "compact":
+			avatar_rect = Rect2(20, 5, 44, 44)
+			wind_rect = Rect2(54, 5, 24, 24)
+			name_rect = Rect2(5, 48, 74, 16)
+			score_rect = Rect2(10, 64, 64, 16)
+
+		var portrait_clip := Control.new()
+		portrait_clip.position = avatar_rect.position
+		portrait_clip.size = avatar_rect.size
+		portrait_clip.clip_contents = true
+		portrait_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(portrait_clip)
 		var av := AnimatedPortrait.new()
-		av.setup(prof, "avatar")
+		av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		av.set_anchors_preset(Control.PRESET_FULL_RECT)
-		av_wrap.add_child(av)
+		av.setup(prof, "avatar")
+		av.position = Vector2.ZERO
+		av.size = avatar_rect.size
+		av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		portrait_clip.add_child(av)
 		_seat_avatars.append(av)
-
-		var wbadge := PanelContainer.new()
-		wbadge.add_theme_stylebox_override("panel", NeonStyle.panel(Color("#1f304d"), Color("#090f1d", 0.88), 1, 2))
-		var wlbl := Label.new()
-		NeonStyle.apply_label(wlbl, 12, NeonStyle.NEON_AMBER)
-		wbadge.add_child(wlbl)
+		# Phase 3.7: one common chamfered foreground frame, above portrait animation.
+		# The opaque corners mask the square texture without changing its size.
+		if kind != "compact":
+			var avatar_border := TextureRect.new()
+			avatar_border.texture = preload("res://assets/ui/match/portrait_chamfer_overlay.png")
+			avatar_border.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			avatar_border.stretch_mode = TextureRect.STRETCH_SCALE
+			avatar_border.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			avatar_border.position = avatar_rect.position - Vector2(2, 2)
+			avatar_border.size = Vector2(64, 64)
+			avatar_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			content.add_child(avatar_border)
+		var wbadge := TextureRect.new()
+		wbadge.texture = preload("res://assets/ui/match/wind_badge.png")
+		wbadge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		wbadge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		wbadge.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		wbadge.position = wind_rect.position
+		wbadge.size = wind_rect.size
+		wbadge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(wbadge)
+		# Fusion Pixel glyph ink is slightly below the label's layout center.
+		# Move the wind glyphs up one logical pixel, including North/South.
+		var wind_text_rect := Rect2(wind_rect.position + Vector2(3, 1), Vector2(18, 18))
+		var wlbl := _match_label(content, wind_text_rect, NeonStyle.NEON_CYAN)
+		wlbl.add_theme_font_size_override("font_size", 12)
+		wlbl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+		wlbl.add_theme_constant_override("outline_size", 0)
+		wlbl.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		_seat_wind_lbls.append(wlbl)
-
-		var nlbl := Label.new()
-		nlbl.clip_text = true
-		NeonStyle.apply_label(nlbl, 12, Color.WHITE)
+		var nlbl := _match_label(content, name_rect)
 		_seat_name_lbls.append(nlbl)
-
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 2)
-		pnl.add_child(vb)
-		av_wrap.custom_minimum_size = Vector2(72, 58)
-		wbadge.position = Vector2(52, 0)
-		av_wrap.add_child(wbadge)
-		vb.add_child(av_wrap)
-		nlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(nlbl)
+		var slbl := _match_label(content, score_rect, Color("#e9e2cd"))
+		slbl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+		_seat_score_lbls.append(slbl)
 
 		# Character Speech Bubble
 		var bp := PanelContainer.new()
@@ -974,13 +1033,15 @@ func _refresh_seat_huds() -> void:
 			_seat_avatars[vs].setup(prof, "avatar")
 		var sw := engine.seat_wind_of(s)
 		var is_active := (engine.turn_seat == s and engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION)
-		var border_col := prof.accent_color if is_active else prof.accent_color.darkened(0.45)
 		_seat_panels[vs].visible = true
-		_seat_panels[vs].add_theme_stylebox_override("panel", NeonStyle.panel(border_col, Color("#0c1324", 0.96), 2 if is_active else 1, 4))
+		_seat_panels[vs].add_theme_stylebox_override("panel", _seat_active_styles[vs] if is_active else _seat_normal_styles[vs])
 		_seat_bubbles[vs].add_theme_stylebox_override("panel", NeonStyle.panel(prof.accent_color, Color("#0b1222", 0.96), 2, 5))
 		_seat_wind_lbls[vs].text = I18n.t("wind_%d" % sw)
 		_seat_wind_lbls[vs].add_theme_color_override("font_color", NeonStyle.NEON_AMBER if sw == 0 else NeonStyle.NEON_CYAN)
 		_seat_name_lbls[vs].text = _seat_display_name(s)
+		var display_score: int = engine.team_scores[engine.rules.team_of(s)] if engine.rules.is_dual_2v2() else engine.scores[s]
+		_seat_score_lbls[vs].text = str(display_score)
+		_seat_score_lbls[vs].add_theme_color_override("font_color", NeonStyle.NEON_AMBER if is_active else Color("#e9e2cd"))
 
 		var expr := "neutral"
 		if engine.is_riichi[s]:
@@ -2383,8 +2444,8 @@ func _build_training_ui() -> void:
 
 	# Floating Live Master AI Analysis Card (top-left-center gap between Dora & Top HUD)
 	_train_ai_panel = PanelContainer.new()
-	_train_ai_panel.position = Vector2(170, 8)
-	_train_ai_panel.size = Vector2(256, 152)
+	_train_ai_panel.position = Vector2(188, 8)
+	_train_ai_panel.size = Vector2(238, 152)
 	_train_ai_panel.visible = false
 	_train_ai_panel.z_index = 18
 	_train_ai_panel.add_theme_stylebox_override("panel", NeonStyle.panel(NeonStyle.NEON_MAGENTA, Color("#0d1324", 0.90), 2, 6))

@@ -227,7 +227,7 @@
   ],
   "ai_profile": {
     "call_tendency": 0.36,
-    "defense_bias": 0.80,
+    "defense_bias": 0.8,
     "flush_weight": 0.32,
     "dama_bias": 0.32,
     "riichi_aggression": 0.64
@@ -277,12 +277,12 @@
     }
   },
   "voices": {
-    "riichi": "res://assets/audio/voices/default/riichi.ogg",
-    "pon": "res://assets/audio/voices/default/pon.ogg",
-    "chi": "res://assets/audio/voices/default/chi.ogg",
-    "kan": "res://assets/audio/voices/default/kan.ogg",
-    "ron": "res://assets/audio/voices/default/ron.ogg",
-    "tsumo": "res://assets/audio/voices/default/tsumo.ogg",
-    "deal_in": "res://assets/audio/voices/default/deal_in.ogg"
+    "riichi": "res://assets/audio/voices/temp_praat_umiri/riichi.ogg",
+    "pon": "res://assets/audio/voices/temp_praat_umiri/pon.ogg",
+    "chi": "res://assets/audio/voices/temp_praat_umiri/chi.ogg",
+    "kan": "res://assets/audio/voices/temp_praat_umiri/kan.ogg",
+    "ron": "res://assets/audio/voices/temp_praat_umiri/ron.ogg",
+    "tsumo": "res://assets/audio/voices/temp_praat_umiri/tsumo.ogg",
+    "deal_in": "res://assets/audio/voices/temp_praat_umiri/deal_in.ogg"
   }
 }

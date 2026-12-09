@@ -87,7 +87,7 @@ func _refresh_emblem_tiles(_color_id: String = "") -> void:
 	if not is_instance_valid(_emblem_tex_rect):
 		return
 	var col := Settings.tile_back_color if Settings.tile_back_color in Settings.TILE_BACK_COLORS else "green"
-	var tex := _load_tex("res://assets/ui/emblem_%s.png" % col)
+	var tex := _load_tex("res://assets/ui/emblem_%s.png" % ("green" if col == "jade_ginkgo" else col))
 	if tex != null:
 		_emblem_tex_rect.texture = tex
 
