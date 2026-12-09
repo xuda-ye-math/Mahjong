@@ -433,5 +433,16 @@
   "bm_note_save": "Save Note",
   "bm_remove_btn": "Remove",
   "bm_pending_ai": "Decision · AI Suggests",
-  "bm_note_prefix": "Note: {note}"
+  "bm_note_prefix": "Note: {note}",
+  "sec_mjai": "External AI (MJAI)",
+  "mjai_toggle": "MJAI Bot",
+  "mjai_seat_all": "Seats: All AI",
+  "mjai_seat_top": "Seats: Toimen",
+  "mjai_seat_right": "Seats: Shimocha",
+  "mjai_endpoint_ph": "http://127.0.0.1:8080/react or tcp://127.0.0.1:8080",
+  "mjai_test_btn": "Test",
+  "mjai_testing": "Testing...",
+  "mjai_hint": "Supports Mortal / Akagi via MJAI (http/ws/tcp); auto-falls back if offline",
+  "mjai_test_ok": "Connected ({msg})",
+  "mjai_test_fail": "Failed ({msg})"
 }

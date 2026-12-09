@@ -414,79 +414,62 @@ func _build_rounded_octagon_points(half_ext: float, chamfer: float, radius: floa
 	return pts
 
 func _neon_gradient_color(p: Vector2, half_x: float) -> Color:
+	# All-blue neon gradient around the pixel table (cyan -> electric sky blue, zero amber).
 	var t := clampf((p.x / half_x) * 0.5 + 0.5, 0.0, 1.0)
-	var s := smoothstep(0.28, 0.72, t)
-	var cyan := Color("#98ffff")
-	var jade := Color("#27f3dd")
-	return cyan.lerp(jade, s * 0.65)
+	var s := smoothstep(0.20, 0.80, t)
+	var c_left := Color("#5ceeff")
+	var c_right := Color("#24c6ff")
+	return c_left.lerp(c_right, s)
 
 func _wood_depth_tint(p: Vector2, half_x: float, is_inner_wall: bool) -> Color:
 	var depth_fade := clampf(1.0 - (maxf(0.0, -p.y / half_x)) * 0.24, 0.72, 1.0)
 	var base := Color(depth_fade, depth_fade, depth_fade)
 	if is_inner_wall and p.y <= 5.15:
 		var neon_c := _neon_gradient_color(p, half_x)
-		base = base.lerp(neon_c, 0.055)
+		base = base.lerp(neon_c, 0.22)
 	return base
 
 func _build_wood_pixel_texture() -> ImageTexture:
-	# 384x48 pixel mahogany wood rail texture (nearest-filtered, subtle Bayer dither)
-	var w := 384
+	# 256x48 Hi-Bit pixel mahogany wood rail texture (nearest-filtered, quantized + Bayer dithered)
+	var w := 256
 	var h := 48
 	var im := Image.create(w, h, false, Image.FORMAT_RGB8)
 	var pal: Array[Color] = [
-		Color("#190b16"), # 0: outer/inner pixel dark outline
-		Color("#321219"), # 1: deep shadow mahogany
-		Color("#47201f"), # 2: dark mahogany
-		Color("#68302a"), # 3: mid mahogany
-		Color("#884333"), # 4: rich mahogany
-		Color("#b16a47"), # 5: sunlit mahogany crown
+		Color("#0c0609"), # 0: outer/inner pixel dark outline
+		Color("#1c0c0d"), # 1: deep shadow mahogany
+		Color("#2d1413"), # 2: dark mahogany
+		Color("#441f19"), # 3: mid mahogany
+		Color("#5e2c21"), # 4: rich mahogany
+		Color("#7a3d2b"), # 5: sunlit mahogany crown
 	]
 	for y in range(h):
 		var v := float(y) / float(h - 1)
 		for x in range(w):
 			var d := _bayer4(x, y)
-			var grain := sin(float(x) * 0.24 + sin(float(y) * 0.55) * 2.0) * 0.14 + sin(float(x) * 0.09) * 0.10
+			var grain := sin(float(x) * 0.24 + sin(float(y) * 0.55) * 2.0) * 0.22 + sin(float(x) * 0.09) * 0.14
 			var idx := 2
 			if y == 0 or y == h - 1:
 				idx = 0
 			elif v < 0.21:
 				# Inner vertical drop wall
-				var shade := 1.45 + v * 3.0 + grain * 0.5 + d * 0.30
+				var shade := 1.45 + v * 3.0 + grain * 0.5 + d * 0.75
 				idx = clampi(int(roundf(shade)), 1, 3)
 			elif v < 0.36:
 				# Inner sloped bevel catching overhead lamp
-				var shade := 3.6 + (v - 0.21) * 6.0 + grain * 0.45 + d * 0.35
+				var shade := 3.6 + (v - 0.21) * 6.0 + grain * 0.45 + d * 0.8
 				idx = clampi(int(roundf(shade)), 3, 5)
 			elif v < 0.78:
 				# Main curved mahogany armrest crown
 				var vt := (v - 0.36) / 0.42
 				var crown := exp(-pow((vt - 0.26) / 0.34, 2.0))
-				var shade := 1.85 + crown * 2.25 + grain * 0.65 + d * 0.35
+				var shade := 1.85 + crown * 2.85 + grain * 0.65 + d * 0.90
 				idx = clampi(int(roundf(shade)), 1, 5)
 			else:
 				# Outer apron skirt
 				var vt := (v - 0.78) / 0.22
-				var shade := 2.0 - vt * 1.15 + grain * 0.35 + d * 0.30
+				var shade := 2.0 - vt * 1.15 + grain * 0.35 + d * 0.7
 				idx = clampi(int(roundf(shade)), 1, 2)
-			var col: Color = pal[idx]
-			# Thin lacquer specular bands on the crown, distinct from the brass strips.
-			if y == 20 or y == 21:
-				col = col.lerp(Color("#e9b580"), 0.29 if y == 20 else 0.10)
-			# Fine grain and two warm brass inlays following the curved UV rail.
-			if y == 11 or y == 35:
-				col = Color("#a56a36")
-			elif y == 12 or y == 34:
-				col = Color("#edb97a")
-			elif y == 13 or y == 36:
-				col = Color("#633322")
-			# Repeated recessed Art Deco lozenges on the rail crown, not the playing area.
-			var motif_x := absi((x % 64) - 32)
-			var motif_y := absi(y - 26)
-			if motif_x <= 12 and motif_x + motif_y * 2 == 12:
-				col = Color("#e4ad65")
-			elif motif_x + motif_y * 2 == 14 and y >= 19 and y <= 33:
-				col = Color("#6b3023")
-			im.set_pixel(x, y, col)
+			im.set_pixel(x, y, pal[idx])
 	return ImageTexture.create_from_image(im)
 
 func _build_rounded_wood_frame() -> void:
@@ -582,12 +565,12 @@ func _build_rounded_wood_frame() -> void:
 	_world.add_child(mi)
 
 func _build_rounded_neon_tube() -> void:
-	var h_in := TABLE_FELT_HALF - 0.022
-	var c_in := TABLE_FELT_CHAMFER - 0.022 * (2.0 - 1.41421356)
-	var r_in := TABLE_FELT_RADIUS - 0.022
-	var h_out := TABLE_FELT_HALF + 0.016
-	var c_out := TABLE_FELT_CHAMFER + 0.016 * (2.0 - 1.41421356)
-	var r_out := TABLE_FELT_RADIUS + 0.016
+	var h_in := TABLE_FELT_HALF - 0.045
+	var c_in := TABLE_FELT_CHAMFER - 0.045 * (2.0 - 1.41421356)
+	var r_in := TABLE_FELT_RADIUS - 0.045
+	var h_out := TABLE_FELT_HALF + 0.025
+	var c_out := TABLE_FELT_CHAMFER + 0.025 * (2.0 - 1.41421356)
+	var r_out := TABLE_FELT_RADIUS + 0.025
 
 	var p_in := _build_rounded_octagon_points(h_in, c_in, r_in, 8)
 	var p_out := _build_rounded_octagon_points(h_out, c_out, r_out, 8)
@@ -598,7 +581,7 @@ func _build_rounded_neon_tube() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var y0 := 0.015
-	var y1 := 0.045
+	var y1 := 0.062
 
 	for i in range(n):
 		var j := (i + 1) % n
@@ -610,11 +593,12 @@ func _build_rounded_neon_tube() -> void:
 		var c0 := _neon_gradient_color(pi0, h_out)
 		var c1 := _neon_gradient_color(pi1, h_out)
 
-		var pm0 := pi0.lerp(po0, 0.5)
-		var pm1 := pi1.lerp(po1, 0.5)
-		var core := Color("#d6ffff")
-		_add_colored_quad(st, Vector3(pi0.x, y1, pi0.y), Vector3(pi1.x, y1, pi1.y), Vector3(pm1.x, y1, pm1.y), Vector3(pm0.x, y1, pm0.y), c0, c1, core, core)
-		_add_colored_quad(st, Vector3(pm0.x, y1, pm0.y), Vector3(pm1.x, y1, pm1.y), Vector3(po1.x, y1, po1.y), Vector3(po0.x, y1, po0.y), core, core, c1, c0)
+		_add_colored_quad(
+			st,
+			Vector3(pi0.x, y1, pi0.y), Vector3(pi1.x, y1, pi1.y),
+			Vector3(po1.x, y1, po1.y), Vector3(po0.x, y1, po0.y),
+			c0, c1, c1, c0
+		)
 		_add_colored_quad(
 			st,
 			Vector3(pi0.x, y0, pi0.y), Vector3(pi1.x, y0, pi1.y),
@@ -662,20 +646,21 @@ func _add_uv_color_quad(
 	st.set_color(c2); st.set_uv(uv2); st.add_vertex(v2)
 
 func _build_table_geometry() -> void:
-	# 1. 448x448 pixel octagonal felt: smooth emerald tones, fine weave and narrow rim light.
+	# 1. Crisp 360x360 Hi-Bit Pixel Art Octagonal Felt Texture (Bayer 4x4 dithering,
+	#    quantized emerald palette, checkerboard weave, pixel seams & dithered neon rim bloom)
 	var h_felt := TABLE_FELT_HALF + WOOD_CREST_OFFSET
 	var c_felt := TABLE_FELT_CHAMFER + WOOD_CREST_OFFSET * (2.0 - 1.41421356)
 	var r_felt := TABLE_FELT_RADIUS + WOOD_CREST_OFFSET
 
-	var sz := 448
+	var sz := 360
 	var felt_img := Image.create(sz, sz, false, Image.FORMAT_RGB8)
 	var felt_pal: Array[Color] = [
-		Color("#042e29"), # 0: contact shadow emerald
-		Color("#064839"), # 1: deep outer emerald
-		Color("#075642"), # 2: dark jade
-		Color("#086449"), # 3: mid jade
-		Color("#107455"), # 4: lit jade
-		Color("#177b59"), # 5: center parlor highlight
+		Color("#0b2920"), # 0: contact shadow emerald
+		Color("#103b2d"), # 1: deep outer emerald
+		Color("#154b39"), # 2: dark jade
+		Color("#1b5d47"), # 3: mid jade
+		Color("#226f55"), # 4: lit jade
+		Color("#2a8264"), # 5: center parlor highlight
 	]
 	var texel_w := (h_felt * 2.0) / float(sz)
 	var lift_span := 2.68
@@ -694,16 +679,15 @@ func _build_table_geometry() -> void:
 			var wx := ((float(px) + 0.5) / float(sz) * 2.0 - 1.0) * h_felt
 			var bayer := _bayer4(px, py)
 			var rad := sqrt(wx * wx + wz * wz) / TABLE_FELT_HALF
-			var weave := 0.045 if (((px + py) & 1) == 0) else -0.045
+			var weave := 0.14 if (((px + py) & 1) == 0) else -0.14
 
 			var d_wall := _octagon_sdf(wx, wz, TABLE_FELT_HALF, TABLE_FELT_CHAMFER, TABLE_FELT_RADIUS)
-			var shade_val := (1.0 - clampf(rad / 1.08, 0.0, 1.0)) * 3.5 + 1.0 + weave + bayer * 0.10
+			var shade_val := (1.0 - clampf(rad / 1.08, 0.0, 1.0)) * 4.2 + 1.0 + weave + bayer * 0.92
 			if d_wall > -0.34:
 				var rim_t := clampf((-d_wall) / 0.34, 0.0, 1.0)
 				shade_val -= (1.0 - rim_t) * 1.85
-			var tone := clampf(shade_val, 0.0, 5.0)
-			var idx := int(floorf(tone))
-			var col: Color = felt_pal[idx].lerp(felt_pal[mini(idx + 1, 5)], tone - float(idx))
+			var idx := clampi(int(roundf(shade_val)), 0, 5)
+			var col: Color = felt_pal[idx]
 
 			# Crisp 1-pixel recessed inlay seam & 4 lift-tray seams & diagonal corner dividers
 			var d_inlay := _octagon_sdf(wx, wz, 4.86, 0.48, 0.28)
@@ -719,36 +703,21 @@ func _build_table_geometry() -> void:
 			if not is_seam:
 				var ax := absf(wx)
 				var az := absf(wz)
-				if ax >= 1.15 and ax <= 4.78 and absf(ax - az) <= texel_w * 0.50:
-					col = col.lerp(Color("#92b89b"), 0.085)
+				if ax >= 1.15 and ax <= 4.78 and absf(ax - az) <= texel_w * 0.65:
+					is_seam = true
 
 			if is_seam:
-				col = col.lerp(Color("#81b58b"), 0.28)
-			# Quiet etched jade corner brackets outside the six-column discard lanes.
-			var ax2 := absf(wx)
-			var az2 := absf(wz)
-			var corner_line := (absf(ax2 - 4.45) < texel_w * 0.60 and az2 >= 3.95 and az2 <= 4.45) or (absf(az2 - 4.45) < texel_w * 0.60 and ax2 >= 3.95 and ax2 <= 4.45)
-			var inner_corner := (absf(ax2 - 4.32) < texel_w * 0.60 and az2 >= 4.12 and az2 <= 4.32) or (absf(az2 - 4.32) < texel_w * 0.60 and ax2 >= 4.12 and ax2 <= 4.32)
-			if corner_line or inner_corner:
-				col = col.lerp(Color("#9ad5a0"), 0.48)
-			var mx := absf(ax2 - 4.10)
-			var mz := absf(az2 - 4.10)
-			var petal := (absf(mx - 0.075) + mz <= 0.055) or (absf(mz - 0.075) + mx <= 0.055)
-			if petal:
-				col = col.lerp(Color("#a4d8a5"), 0.48)
+				col = col.darkened(0.24)
 
-			# A slim neon core and a smooth, low-energy falloff rather than a broad cyan band.
-			if wz <= 5.15 and d_wall <= 0.025 and d_wall > -0.48:
-				var glow_t := clampf(1.0 + d_wall / 0.48, 0.0, 1.0)
-				var neon_c := _neon_gradient_color(Vector2(wx, wz), TABLE_FELT_HALF)
-				col = col.lerp(neon_c, glow_t * glow_t * 0.28)
+			# Bayer-dithered cyan (left) & amber (right) neon rim glow spilling onto octagonal felt edge
+			if wz <= 5.15 and d_wall <= 0.05 and d_wall > -0.78:
+				var glow_t := clampf(1.0 - (-d_wall) / 0.78, 0.0, 1.0)
+				var glow_dither := glow_t * glow_t + bayer * 0.22
+				if glow_dither > 0.14:
+					var neon_c := _neon_gradient_color(Vector2(wx, wz), TABLE_FELT_HALF)
+					var step_a := 0.28 if glow_dither > 0.55 else 0.13
+					col = col.lerp(neon_c, step_a)
 
-			# Only short reflection near the front of the compass; no bright circular patch.
-			var front_gap := wz - COMPASS_HALF
-			if front_gap >= 0.0 and front_gap < 0.34 and absf(wx) < 0.76:
-				var halo := 1.0 - front_gap / 0.34
-				var side_fade := 1.0 - smoothstep(0.38, 0.76, absf(wx))
-				col = col.lerp(Color("#28e7d3"), halo * halo * side_fade * 0.17)
 			felt_img.set_pixel(px, py, col)
 
 	var felt_tex := ImageTexture.create_from_image(felt_img)
@@ -783,12 +752,11 @@ func _build_table_geometry() -> void:
 	_build_rounded_wood_frame()
 	_build_rounded_neon_tube()
 
-	# 3. Neutral dark parlor gray floor outside the octagonal table (matching HD table backdrop)
+	# 3. Deep midnight parlor floor outside the octagonal table
 	var floor_m := BoxMesh.new()
 	floor_m.size = Vector3(32.0, 0.1, 32.0)
 	var floor_mat := StandardMaterial3D.new()
-	floor_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	floor_mat.albedo_color = Color("#1b1424")
+	floor_mat.albedo_color = Color("#0c0912")
 	floor_mat.roughness = 0.96
 	var floor_mi := MeshInstance3D.new()
 	floor_mi.mesh = floor_m
@@ -797,11 +765,9 @@ func _build_table_geometry() -> void:
 	_world.add_child(floor_mi)
 
 func _build_compass_pixel_bg() -> Texture2D:
-	# The flat, original bezel texture is mapped to the existing true 3D mesh.
 	return preload("res://assets/ui/match/compass_pixel.png")
 
 func _build_compass_sheen(root: Control) -> void:
-	# Local RNG: decorative effects must not consume the gameplay RNG stream.
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var sheen := ColorRect.new()
@@ -827,7 +793,7 @@ func _build_compass_sheen(root: Control) -> void:
 	timer.start(rng.randf_range(7.0, 13.0))
 
 func _build_compass_3d() -> void:
-	# Keep the 512x512 viewport and use integer multiples of the 12px Fusion Pixel font.
+	# 512x512 crisp pixel SubViewport (4x chunky 128x128 Art Deco pixel bezel + crisp integer Fusion Pixel text)
 	_compass_vp = SubViewport.new()
 	_compass_vp.size = Vector2i(512, 512)
 	_compass_vp.transparent_bg = true
@@ -899,13 +865,11 @@ func _build_compass_3d() -> void:
 	_compass_honba_lbl.add_theme_color_override("font_color", Color("#f4f5f9"))
 	root.add_child(_compass_honba_lbl)
 
-	# Center the rotated glyph ink in the painted score wells. The Fusion Pixel
-	# baseline sits slightly below the layout center; after rotation that offset
-	# becomes horizontal, so compensate in opposite directions for the side seats.
+	# 48px crisp Score Readouts centered in the 4 wells; seat 2 (top) is rotated 180 degrees to face opposite seat.
 	var score_cfgs := [
 		{"center": Vector2(256, 439), "rot": 0.0},
 		{"center": Vector2(438, 256), "rot": -90.0},
-		{"center": Vector2(256, 68), "rot": 0.0},
+		{"center": Vector2(256, 72), "rot": 180.0},
 		{"center": Vector2(74, 256), "rot": 90.0},
 	]
 	_compass_score_lbls.clear()

@@ -433,5 +433,16 @@
   "bm_note_save": "儲存備註",
   "bm_remove_btn": "取消收藏",
   "bm_pending_ai": "待決策 · AI推薦",
-  "bm_note_prefix": "筆記: {note}"
+  "bm_note_prefix": "筆記: {note}",
+  "sec_mjai": "外接 AI (MJAI)",
+  "mjai_toggle": "外接 AI",
+  "mjai_seat_all": "席位: 全部AI",
+  "mjai_seat_top": "席位: 僅對家",
+  "mjai_seat_right": "席位: 僅下家",
+  "mjai_endpoint_ph": "http://127.0.0.1:8080/react 或 tcp://127.0.0.1:8080",
+  "mjai_test_btn": "測試連線",
+  "mjai_testing": "連線中...",
+  "mjai_hint": "支援 Mortal / Akagi 等 MJAI 協議 (http/ws/tcp)，離線自動回退內建 AI",
+  "mjai_test_ok": "連線成功 ({msg})",
+  "mjai_test_fail": "連線失敗 ({msg})"
 }
