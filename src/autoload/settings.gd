@@ -9,7 +9,7 @@ signal table_style_changed(style_id: String)
 signal color_contrast_changed(value: float)
 
 const CFG_PATH := "user://settings.cfg"
-const TILE_BACK_COLORS: Array[String] = ["green", "blue", "yellow", "pink", "purple", "red"]
+const TILE_BACK_COLORS: Array[String] = ["green", "blue", "yellow", "pink", "purple", "red", "jade_ginkgo"]
 const TABLE_STYLES: Array[String] = ["pixel", "hd"]
 
 var fullscreen: bool = false

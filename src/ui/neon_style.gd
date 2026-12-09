@@ -660,9 +660,9 @@ static func make_language_row(compact: bool = false, height: int = 25, on_change
 	return {"row": row, "buttons": buttons, "sync": sync_fn}
 
 static func make_tile_color_row(height: int = 25, on_changed: Callable = Callable()) -> Dictionary:
-	## Shared 6-color tile back selector (green / blue / yellow / pink / purple / red) in a crisp 3x2 grid.
+	## Six classic colors plus the collectible Jade Ginkgo back.
 	var row := GridContainer.new()
-	row.columns = 3
+	row.columns = 4
 	row.add_theme_constant_override("h_separation", 6)
 	row.add_theme_constant_override("v_separation", 6)
 	var buttons: Dictionary = {}

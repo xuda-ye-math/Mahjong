@@ -210,12 +210,12 @@
     }
   },
   "voices": {
-    "riichi": "res://assets/audio/voices/roxy/riichi.ogg",
-    "pon": "res://assets/audio/voices/roxy/pon.ogg",
-    "chi": "res://assets/audio/voices/roxy/chi.ogg",
-    "kan": "res://assets/audio/voices/roxy/kan.ogg",
-    "ron": "res://assets/audio/voices/roxy/ron.ogg",
-    "tsumo": "res://assets/audio/voices/roxy/tsumo.ogg",
-    "deal_in": "res://assets/audio/voices/roxy/deal_in.ogg"
+    "riichi": "res://assets/audio/voices/temp_praat_roxy/riichi.ogg",
+    "pon": "res://assets/audio/voices/temp_praat_roxy/pon.ogg",
+    "chi": "res://assets/audio/voices/temp_praat_roxy/chi.ogg",
+    "kan": "res://assets/audio/voices/temp_praat_roxy/kan.ogg",
+    "ron": "res://assets/audio/voices/temp_praat_roxy/ron.ogg",
+    "tsumo": "res://assets/audio/voices/temp_praat_roxy/tsumo.ogg",
+    "deal_in": "res://assets/audio/voices/temp_praat_roxy/deal_in.ogg"
   }
 }

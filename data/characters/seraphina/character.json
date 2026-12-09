@@ -143,12 +143,12 @@
     }
   },
   "voices": {
-    "riichi": "res://assets/audio/voices/seraphina/riichi.ogg",
-    "ron": "res://assets/audio/voices/seraphina/ron.ogg",
-    "tsumo": "res://assets/audio/voices/seraphina/tsumo.ogg",
-    "pon": "res://assets/audio/voices/seraphina/pon.ogg",
-    "chi": "res://assets/audio/voices/seraphina/chi.ogg",
-    "kan": "res://assets/audio/voices/seraphina/kan.ogg",
-    "deal_in": "res://assets/audio/voices/seraphina/deal_in.ogg"
+    "riichi": "res://assets/audio/voices/temp_praat_seraphina/riichi.ogg",
+    "pon": "res://assets/audio/voices/temp_praat_seraphina/pon.ogg",
+    "chi": "res://assets/audio/voices/temp_praat_seraphina/chi.ogg",
+    "kan": "res://assets/audio/voices/temp_praat_seraphina/kan.ogg",
+    "ron": "res://assets/audio/voices/temp_praat_seraphina/ron.ogg",
+    "tsumo": "res://assets/audio/voices/temp_praat_seraphina/tsumo.ogg",
+    "deal_in": "res://assets/audio/voices/temp_praat_seraphina/deal_in.ogg"
   }
 }

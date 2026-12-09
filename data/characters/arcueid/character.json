@@ -165,13 +165,13 @@
         }
       },
       "voices": {
-        "riichi": "res://assets/audio/voices/neco_arc/riichi.ogg",
-        "pon": "res://assets/audio/voices/neco_arc/pon.ogg",
-        "chi": "res://assets/audio/voices/neco_arc/chi.ogg",
-        "kan": "res://assets/audio/voices/neco_arc/kan.ogg",
-        "ron": "res://assets/audio/voices/neco_arc/ron.ogg",
-        "tsumo": "res://assets/audio/voices/neco_arc/tsumo.ogg",
-        "deal_in": "res://assets/audio/voices/neco_arc/deal_in.ogg"
+        "riichi": "res://assets/audio/voices/temp_praat_neco_arc/riichi.ogg",
+        "pon": "res://assets/audio/voices/temp_praat_neco_arc/pon.ogg",
+        "chi": "res://assets/audio/voices/temp_praat_neco_arc/chi.ogg",
+        "kan": "res://assets/audio/voices/temp_praat_neco_arc/kan.ogg",
+        "ron": "res://assets/audio/voices/temp_praat_neco_arc/ron.ogg",
+        "tsumo": "res://assets/audio/voices/temp_praat_neco_arc/tsumo.ogg",
+        "deal_in": "res://assets/audio/voices/temp_praat_neco_arc/deal_in.ogg"
       },
       "assets": {
         "portrait_half": "res://assets/characters/arcueid/neco_arc/half.png",
@@ -270,12 +270,12 @@
     }
   },
   "voices": {
-    "riichi": "res://assets/audio/voices/default/riichi.ogg",
-    "pon": "res://assets/audio/voices/default/pon.ogg",
-    "chi": "res://assets/audio/voices/default/chi.ogg",
-    "kan": "res://assets/audio/voices/default/kan.ogg",
-    "ron": "res://assets/audio/voices/default/ron.ogg",
-    "tsumo": "res://assets/audio/voices/default/tsumo.ogg",
-    "deal_in": "res://assets/audio/voices/default/deal_in.ogg"
+    "riichi": "res://assets/audio/voices/temp_praat_arcueid/riichi.ogg",
+    "pon": "res://assets/audio/voices/temp_praat_arcueid/pon.ogg",
+    "chi": "res://assets/audio/voices/temp_praat_arcueid/chi.ogg",
+    "kan": "res://assets/audio/voices/temp_praat_arcueid/kan.ogg",
+    "ron": "res://assets/audio/voices/temp_praat_arcueid/ron.ogg",
+    "tsumo": "res://assets/audio/voices/temp_praat_arcueid/tsumo.ogg",
+    "deal_in": "res://assets/audio/voices/temp_praat_arcueid/deal_in.ogg"
   }
 }

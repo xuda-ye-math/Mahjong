@@ -1,0 +1,1 @@
+Voice patch V3: cumulative over V2. 14 regenerated clips for sakiko and uika from original project sources, with gentle high-band lift; remaining 112 audio files and character JSON unchanged from V2. No new TTS or spoken text. Apply to project root. Original recording rights unchanged. No Godot runtime test.

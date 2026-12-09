@@ -11,6 +11,7 @@ static var _hd_back_cache: Dictionary = {}    # color -> Texture2D (480x660 mipm
 static var _riichi_stick: Texture2D = null
 
 const COLOR_ACCENTS := {
+	"jade_ginkgo": Color("#ebc17a"),
 	"green": Color("#28d99a"),
 	"blue": Color("#38b6ff"),
 	"yellow": Color("#ffca3a"),
@@ -20,6 +21,7 @@ const COLOR_ACCENTS := {
 }
 
 const SIDE_3D_COLORS := {
+	"jade_ginkgo": Color("#096d52"),
 	"green": Color("#157d5b"),
 	"blue": Color("#16599c"),
 	"yellow": Color("#b87f16"),
@@ -102,6 +104,11 @@ static func get_hand_tex_by_code(code: String, color_id: String = "") -> Texture
 	if _hand_cache.has(key):
 		return _hand_cache[key]
 
+	if cid == "jade_ginkgo" and code == "back":
+		var jade_tex := _load_tex("res://assets/tiles/hand/back_jade_ginkgo.png")
+		_hand_cache[key] = jade_tex
+		return jade_tex
+
 	var base_tex := _get_raw_hand_tex(code)
 	if base_tex == null or cid == "green" or not PALETTE_MAPS.has(cid):
 		_hand_cache[key] = base_tex
@@ -141,6 +148,16 @@ static func get_hd_back_tex(color_id: String = "") -> Texture2D:
 	var cid := _active_color() if color_id == "" else color_id
 	if _hd_back_cache.has(cid):
 		return _hd_back_cache[cid]
+	if cid == "jade_ginkgo":
+		var jade_tex := _load_tex("res://assets/tiles/hd/back_jade_ginkgo.png")
+		if jade_tex != null:
+			var img := jade_tex.get_image()
+			if img != null:
+				if not img.has_mipmaps():
+					img.generate_mipmaps()
+				jade_tex = ImageTexture.create_from_image(img)
+		_hd_back_cache[cid] = jade_tex
+		return jade_tex
 	if cid == "green" or not PALETTE_MAPS.has(cid):
 		var base := get_hd_tex_by_code("back")
 		_hd_back_cache[cid] = base
@@ -181,6 +198,10 @@ static func get_table_tex(tile_id: int, aka_enabled: bool = true) -> Texture2D:
 	return get_table_tex_by_code(code)
 
 static func get_table_tex_by_code(code: String) -> Texture2D:
+	if code == "back" and _active_color() == "jade_ginkgo":
+		if not _table_cache.has("back_jade_ginkgo"):
+			_table_cache["back_jade_ginkgo"] = _load_tex("res://assets/tiles/table/back_jade_ginkgo.png")
+		return _table_cache["back_jade_ginkgo"]
 	if _table_cache.has(code):
 		return _table_cache[code]
 	var tex := _load_tex("res://assets/tiles/table/%s.png" % code)
