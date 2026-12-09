@@ -44,6 +44,9 @@ var _match_stats_recorded: bool = false
 var _match_replay_id: int = 0
 var _manual_hand_order: Array[int] = []
 var _seat_exprs: Array[String] = ["neutral", "neutral", "neutral", "neutral"]
+var _mjai_bridge: MjaiBridge
+var _mjai_waiting: bool = false
+var _mjai_epoch: int = 0
 
 # Scene layers
 var _shake_root: Control
@@ -60,7 +63,6 @@ var _seat_panels: Array[PanelContainer] = []
 var _seat_avatars: Array[AnimatedPortrait] = []
 var _seat_wind_lbls: Array[Label] = []
 var _seat_name_lbls: Array[Label] = []
-var _seat_score_lbls: Array[Label] = []
 var _seat_normal_styles: Array[StyleBoxTexture] = []
 var _seat_active_styles: Array[StyleBoxTexture] = []
 var _seat_bubbles: Array[PanelContainer] = []
@@ -176,6 +178,10 @@ func _ready() -> void:
 			)
 
 func _exit_tree() -> void:
+	_mjai_epoch += 1
+	_mjai_waiting = false
+	if _mjai_bridge != null and is_instance_valid(_mjai_bridge):
+		_mjai_bridge.close_all()
 	if Settings != null and Settings.tile_back_color_changed.is_connected(_on_tile_back_color_changed):
 		Settings.tile_back_color_changed.disconnect(_on_tile_back_color_changed)
 	if LanNetwork != null:
@@ -244,6 +250,10 @@ func _start_new_match() -> void:
 	_undo_stack.clear()
 	_live_analysis_sig = ""
 	_live_analysis_cache = {}
+	_mjai_epoch += 1
+	_mjai_waiting = false
+	if _mjai_bridge != null:
+		_mjai_bridge.reset_game()
 	_result_overlay.visible = false
 	var cfg := GameSession.build_rules_config()
 	engine.start_match(cfg)
@@ -325,6 +335,8 @@ func _build_scene_tree() -> void:
 	_result_overlay.add_child(_result_panel)
 
 	_build_settings_overlay()
+	_mjai_bridge = MjaiBridge.new()
+	add_child(_mjai_bridge)
 
 # Fixed-size, nearest-filtered match art. Dynamic data remains in Godot labels.
 func _match_art_style(file: String) -> StyleBoxTexture:
@@ -373,16 +385,13 @@ func _build_dora_tray() -> void:
 
 func _build_top_bar() -> void:
 	_top_bar = HBoxContainer.new()
-	_top_bar.position = Vector2(908, 8)
-	_top_bar.size = Vector2(40, 38)
+	_top_bar.position = Vector2(914, 8)
+	_top_bar.size = Vector2(36, 36)
 	_top_bar.alignment = BoxContainer.ALIGNMENT_END
 	_shake_root.add_child(_top_bar)
 
+	# Identical 36x36 steel-blue square settings button as TitleScreen (P1).
 	_btn_settings = NeonStyle.make_button("", Color("#8698b5"), Vector2(36, 36), 12)
-	_btn_settings.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_btn_settings.add_theme_stylebox_override("normal", _match_art_style("settings_normal.png"))
-	_btn_settings.add_theme_stylebox_override("hover", _match_art_style("settings_hover.png"))
-	_btn_settings.add_theme_stylebox_override("pressed", _match_art_style("settings_pressed.png"))
 	_btn_settings.pressed.connect(func():
 		SfxManager.play("hover")
 		_open_settings_overlay()
@@ -401,25 +410,22 @@ func _build_top_bar() -> void:
 	_top_bar.add_child(_btn_settings)
 
 func _build_seat_huds() -> void:
-	# Phase 3.5: matched square portraits, taller top shell and optical text centering.
-	# Reserve the original compact top footprint for training/brawl controls.
-	var compact_top := _is_training_mode or GameSession.brawl_mode != ""
+	# Unified 96x100 frame for all 4 seats (including top/opposite), with wind overlapping the portrait corner & clean centered name.
 	var rects := [
-		Rect2(8, 350, 100, 132),
-		Rect2(852, 154, 100, 132),
-		Rect2(438, 4, 84, 88) if compact_top else Rect2(356, 2, 248, 84),
-		Rect2(8, 154, 100, 132),
+		Rect2(6, 360, 96, 100),
+		Rect2(858, 166, 96, 100),
+		Rect2(432, 0, 96, 100),
+		Rect2(6, 166, 96, 100),
 	]
-	var kinds := ["self", "right", "compact" if compact_top else "top", "left"]
+	var kinds := ["self", "right", "top", "left"]
 	var bubble_pos := [
-		Vector2(110, 370), Vector2(668, 174),
-		Vector2(528, 16) if compact_top else Vector2(610, 16), Vector2(110, 174),
+		Vector2(106, 376), Vector2(674, 180),
+		Vector2(534, 14), Vector2(106, 180),
 	]
 	_seat_panels.clear()
 	_seat_avatars.clear()
 	_seat_wind_lbls.clear()
 	_seat_name_lbls.clear()
-	_seat_score_lbls.clear()
 	_seat_normal_styles.clear()
 	_seat_active_styles.clear()
 	_seat_bubbles.clear()
@@ -445,24 +451,7 @@ func _build_seat_huds() -> void:
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pnl.add_child(content)
 
-		# Align each square with its actual painted well, not the outer panel.
-		var avatar_rect := Rect2(20, 15, 60, 60)
-		var wind_rect := Rect2(67, 8, 24, 24)
-		var name_rect := Rect2(11, 79, 78, 16)
-		var score_rect := Rect2(14, 102, 72, 16)
-		if kind == "top":
-			# The 84px-tall shell contains the full 60x60 portrait and its own inset border.
-			avatar_rect = Rect2(16, 11, 60, 60)
-			wind_rect = Rect2(82, 12, 24, 24)
-			name_rect = Rect2(106, 12, 128, 20)
-			# Painted score well spans x116..200, y48..68 (center 158.5,58.5).
-			score_rect = Rect2(119, 49, 79, 18)
-		elif kind == "compact":
-			avatar_rect = Rect2(20, 5, 44, 44)
-			wind_rect = Rect2(54, 5, 24, 24)
-			name_rect = Rect2(5, 48, 74, 16)
-			score_rect = Rect2(10, 64, 64, 16)
-
+		var avatar_rect := Rect2(20, 13, 56, 56)
 		var portrait_clip := Control.new()
 		portrait_clip.position = avatar_rect.position
 		portrait_clip.size = avatar_rect.size
@@ -478,41 +467,38 @@ func _build_seat_huds() -> void:
 		av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		portrait_clip.add_child(av)
 		_seat_avatars.append(av)
-		# Phase 3.7: one common chamfered foreground frame, above portrait animation.
-		# The opaque corners mask the square texture without changing its size.
-		if kind != "compact":
-			var avatar_border := TextureRect.new()
-			avatar_border.texture = preload("res://assets/ui/match/portrait_chamfer_overlay.png")
-			avatar_border.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			avatar_border.stretch_mode = TextureRect.STRETCH_SCALE
-			avatar_border.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			avatar_border.position = avatar_rect.position - Vector2(2, 2)
-			avatar_border.size = Vector2(64, 64)
-			avatar_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			content.add_child(avatar_border)
+
+		var avatar_border := TextureRect.new()
+		avatar_border.texture = preload("res://assets/ui/match/portrait_chamfer_overlay.png")
+		avatar_border.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		avatar_border.stretch_mode = TextureRect.STRETCH_SCALE
+		avatar_border.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		avatar_border.position = Vector2(18, 11)
+		avatar_border.size = Vector2(60, 60)
+		avatar_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(avatar_border)
+
+		# Brown chamfered octagon wind badge hugging and overlapping the portrait's top-right corner.
 		var wbadge := TextureRect.new()
 		wbadge.texture = preload("res://assets/ui/match/wind_badge.png")
 		wbadge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		wbadge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		wbadge.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		wbadge.position = wind_rect.position
-		wbadge.size = wind_rect.size
+		wbadge.position = Vector2(65, 10)
+		wbadge.size = Vector2(19, 19)
 		wbadge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(wbadge)
-		# Fusion Pixel glyph ink is slightly below the label's layout center.
-		# Move the wind glyphs up one logical pixel, including North/South.
-		var wind_text_rect := Rect2(wind_rect.position + Vector2(3, 1), Vector2(18, 18))
-		var wlbl := _match_label(content, wind_text_rect, NeonStyle.NEON_CYAN)
+
+		# Optical centering inside 19x19 octagon (11x11 glyph ink sits slightly down-left inside 12px advance).
+		var wlbl := _match_label(wbadge, Rect2(1, -2, 19, 19), NeonStyle.NEON_CYAN)
 		wlbl.add_theme_font_size_override("font_size", 12)
 		wlbl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 		wlbl.add_theme_constant_override("outline_size", 0)
 		wlbl.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		_seat_wind_lbls.append(wlbl)
-		var nlbl := _match_label(content, name_rect)
+
+		var nlbl := _match_label(content, Rect2(11, 68, 74, 18), Color.WHITE)
 		_seat_name_lbls.append(nlbl)
-		var slbl := _match_label(content, score_rect, Color("#e9e2cd"))
-		slbl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-		_seat_score_lbls.append(slbl)
 
 		# Character Speech Bubble
 		var bp := PanelContainer.new()
@@ -561,7 +547,7 @@ func _process(delta: float) -> void:
 			if _seat_bubble_timers[s] <= 0.0:
 				_seat_bubbles[s].visible = false
 
-	if _busy_waiting and not _result_overlay.visible and not _is_lan_client:
+	if _busy_waiting and not _mjai_waiting and not _result_overlay.visible and not _is_lan_client:
 		_ai_timer -= delta
 		if _ai_timer <= 0.0:
 			_busy_waiting = false
@@ -657,6 +643,20 @@ func _step_game_loop() -> void:
 				_refresh_all()
 			return
 		else:
+			if _mjai_bridge != null and _mjai_bridge.is_seat_enabled(engine, s, _local_seat):
+				_mjai_waiting = true
+				var cap_epoch := _mjai_epoch
+				var cap_seat: int = int(s)
+				_mjai_bridge.request_self_action(engine, cap_seat, func(mjai_act: Dictionary):
+					if not is_instance_valid(self) or _mjai_epoch != cap_epoch:
+						return
+					_mjai_waiting = false
+					if engine.phase != MatchEngine.Phase.WAIT_SELF_ACTION or engine.turn_seat != cap_seat:
+						return
+					var act := mjai_act if not mjai_act.is_empty() else AiPlayer.choose_self_action(engine, cap_seat, difficulty, seat_chars[cap_seat].ai_profile)
+					_perform_ai_self_action(cap_seat, act)
+				)
+				return
 			var act := AiPlayer.choose_self_action(engine, s, difficulty, seat_chars[s].ai_profile)
 			_perform_ai_self_action(s, act)
 			return
@@ -682,6 +682,25 @@ func _step_game_loop() -> void:
 		for s in pending:
 			if _is_human_seat(s) or engine.submitted_claims.has(s):
 				continue
+			if _mjai_bridge != null and _mjai_bridge.is_seat_enabled(engine, s, _local_seat):
+				_mjai_waiting = true
+				var cap_epoch := _mjai_epoch
+				var cap_seat: int = int(s)
+				var cap_human_pending := any_human_pending
+				_mjai_bridge.request_claim_action(engine, cap_seat, func(mjai_cl: Dictionary):
+					if not is_instance_valid(self) or _mjai_epoch != cap_epoch:
+						return
+					_mjai_waiting = false
+					if engine.phase != MatchEngine.Phase.WAIT_CLAIMS or engine.submitted_claims.has(cap_seat):
+						return
+					var cl := mjai_cl if not mjai_cl.is_empty() else AiPlayer.choose_claim_action(engine, cap_seat, difficulty, seat_chars[cap_seat].ai_profile)
+					var ctype: String = str(cl.get("type", "skip"))
+					engine.submit_claim(cap_seat, cl)
+					if ctype != "skip" and ctype != "ron" and not cap_human_pending:
+						_announce_call_fx(cap_seat, ctype)
+					_step_game_loop()
+				)
+				return
 			var cl := AiPlayer.choose_claim_action(engine, s, difficulty, seat_chars[s].ai_profile)
 			var ctype: String = str(cl.get("type", "skip"))
 			engine.submit_claim(s, cl)
@@ -1039,9 +1058,6 @@ func _refresh_seat_huds() -> void:
 		_seat_wind_lbls[vs].text = I18n.t("wind_%d" % sw)
 		_seat_wind_lbls[vs].add_theme_color_override("font_color", NeonStyle.NEON_AMBER if sw == 0 else NeonStyle.NEON_CYAN)
 		_seat_name_lbls[vs].text = _seat_display_name(s)
-		var display_score: int = engine.team_scores[engine.rules.team_of(s)] if engine.rules.is_dual_2v2() else engine.scores[s]
-		_seat_score_lbls[vs].text = str(display_score)
-		_seat_score_lbls[vs].add_theme_color_override("font_color", NeonStyle.NEON_AMBER if is_active else Color("#e9e2cd"))
 
 		var expr := "neutral"
 		if engine.is_riichi[s]:
@@ -1467,6 +1483,8 @@ func _show_chi_picker(combos: Array) -> void:
 # ==================== ROUND RESULT & MATCH END ====================
 
 func _show_round_result() -> void:
+	if _mjai_bridge != null and not _is_lan_client:
+		_mjai_bridge.sync_round_end(engine)
 	var res := engine.last_round_result
 	for c in _result_panel.get_children():
 		c.queue_free()
@@ -1859,6 +1877,8 @@ func _build_replay_meta(match_finished: bool, my_rank: int = 0) -> Dictionary:
 	}
 
 func _show_match_end() -> void:
+	if _mjai_bridge != null and not _is_lan_client:
+		_mjai_bridge.end_game(engine)
 	for c in _result_panel.get_children():
 		c.queue_free()
 	_result_panel.add_theme_stylebox_override("panel", NeonStyle.panel(NeonStyle.NEON_AMBER, Color("#0e1526", 0.98), 2, 16))
@@ -2356,8 +2376,8 @@ func _on_net_peer_disconnected_takeover(seat: int, player_name: String) -> void:
 func _build_training_ui() -> void:
 	# Top-right Training Toolbar (between Top seat HUD & Settings Gear)
 	_train_bar = HBoxContainer.new()
-	_train_bar.position = Vector2(526, 8)
-	_train_bar.size = Vector2(376, 34)
+	_train_bar.position = Vector2(546, 8)
+	_train_bar.size = Vector2(362, 34)
 	_train_bar.alignment = BoxContainer.ALIGNMENT_END
 	_train_bar.add_theme_constant_override("separation", 5)
 	_shake_root.add_child(_train_bar)
@@ -2603,6 +2623,10 @@ func _start_from_pending_bookmark() -> void:
 	_undo_stack.clear()
 	_live_analysis_sig = ""
 	_live_analysis_cache = {}
+	_mjai_epoch += 1
+	_mjai_waiting = false
+	if _mjai_bridge != null:
+		_mjai_bridge.reset_game()
 	_result_overlay.visible = false
 	engine.rules = GameSession.build_rules_config()
 	engine.restore_snapshot(snap)
@@ -2729,6 +2753,10 @@ func _undo_training_step() -> void:
 		return
 	SfxManager.play("hover")
 	_busy_waiting = false
+	_mjai_waiting = false
+	_mjai_epoch += 1
+	if _mjai_bridge != null:
+		_mjai_bridge.reset_game()
 	_ai_timer = 0.0
 	_result_overlay.visible = false
 	_chi_picker_panel.visible = false
@@ -3163,8 +3191,8 @@ func _refresh_training_wall_panel() -> void:
 
 func _build_brawl_ui() -> void:
 	_brawl_hud = PanelContainer.new()
-	_brawl_hud.position = Vector2(536, 8)
-	_brawl_hud.custom_minimum_size = Vector2(368, 34)
+	_brawl_hud.position = Vector2(546, 8)
+	_brawl_hud.custom_minimum_size = Vector2(362, 34)
 	_brawl_hud.add_theme_stylebox_override("panel", NeonStyle.panel(NeonStyle.NEON_CYAN if GameSession.brawl_mode == "dual_2v2" else NeonStyle.NEON_MAGENTA, Color("#0a1224", 0.92), 2, 6))
 	_shake_root.add_child(_brawl_hud)
 

@@ -67,6 +67,15 @@ var _mode_buttons: Dictionary = {}
 var _diff_buttons: Dictionary = {}
 var _aka_btn: Button
 var _kuitan_btn: Button
+var _mjai_lbl: Label
+var _mjai_toggle_btn: Button
+var _mjai_seat_btn: Button
+var _mjai_url_edit: LineEdit
+var _mjai_test_btn: Button
+var _mjai_status_lbl: Label
+var _mjai_probe: MjaiBridge
+var _mjai_status_override: String = ""
+var _mjai_status_color: Color = Color("#9fb3d6")
 
 # Footer
 var _exit_match_btn: Button
@@ -87,6 +96,8 @@ func open_modal(initial_tab: String = "") -> void:
 func close_modal() -> void:
 	if not visible:
 		return
+	if _mjai_url_edit != null:
+		Settings.mjai_endpoint = _mjai_url_edit.text.strip_edges()
 	Settings.save_settings()
 	visible = false
 	modal_closed.emit()
@@ -109,7 +120,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build_ui() -> void:
 	var border_col := Color("#7c8aa3") if in_match_mode else NeonStyle.NEON_GREEN
-	var panel_h := 436.0 if not in_match_mode else 424.0
+	var panel_h := 484.0 if not in_match_mode else 468.0
 	var panel_y := (540.0 - panel_h) * 0.5
 	_panel = PanelContainer.new()
 	_panel.name = "SettingsPanel"
@@ -379,7 +390,7 @@ func _sync_contrast_label() -> void:
 	_contrast_val_lbl.add_theme_color_override("font_color", NeonStyle.NEON_GREEN if pct >= 99 else NeonStyle.TEXT_MAIN)
 
 func _build_page_gameplay(host: Control) -> void:
-	var vb := _make_page(host, "gameplay", 8)
+	var vb := _make_page(host, "gameplay", 5 if not in_match_mode else 8)
 
 	_assist_lbl = Label.new()
 	NeonStyle.apply_label(_assist_lbl, 12, NeonStyle.NEON_CYAN)
@@ -388,10 +399,10 @@ func _build_page_gameplay(host: Control) -> void:
 	var agrid := GridContainer.new()
 	agrid.columns = 2
 	agrid.add_theme_constant_override("h_separation", 8)
-	agrid.add_theme_constant_override("v_separation", 6)
+	agrid.add_theme_constant_override("v_separation", 4 if not in_match_mode else 6)
 	vb.add_child(agrid)
 
-	var btn_h := 34 if in_match_mode else 26
+	var btn_h := 28 if in_match_mode else 22
 	var toggle_actions := {
 		"auto_sort": func(): Settings.auto_sort_enabled = not Settings.auto_sort_enabled,
 		"auto_win": func(): Settings.auto_win_enabled = not Settings.auto_win_enabled,
@@ -417,13 +428,9 @@ func _build_page_gameplay(host: Control) -> void:
 
 	# Solo Match Rules (Title Screen only)
 	_rules_box = VBoxContainer.new()
-	_rules_box.add_theme_constant_override("separation", 6)
+	_rules_box.add_theme_constant_override("separation", 4)
 	_rules_box.visible = not in_match_mode
 	vb.add_child(_rules_box)
-
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 2)
-	_rules_box.add_child(sp)
 
 	_mode_lbl = Label.new()
 	NeonStyle.apply_label(_mode_lbl, 12, NeonStyle.NEON_AMBER)
@@ -433,7 +440,7 @@ func _build_page_gameplay(host: Control) -> void:
 	mode_row.add_theme_constant_override("separation", 6)
 	_rules_box.add_child(mode_row)
 	for m_id: String in ["4p_east", "4p_south", "3p_east", "3p_south"]:
-		var b := NeonStyle.make_button("", NeonStyle.NEON_CYAN, Vector2(0, 26), 12)
+		var b := NeonStyle.make_button("", NeonStyle.NEON_CYAN, Vector2(0, 23), 12)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var cap_m := m_id
 		b.pressed.connect(func():
@@ -450,7 +457,7 @@ func _build_page_gameplay(host: Control) -> void:
 	diff_row.add_theme_constant_override("separation", 5)
 	_rules_box.add_child(diff_row)
 	for d_id: String in ["easy", "normal", "hard", "master"]:
-		var b := NeonStyle.make_button("", NeonStyle.NEON_MAGENTA if d_id == "master" else NeonStyle.NEON_AMBER, Vector2(0, 26), 11)
+		var b := NeonStyle.make_button("", NeonStyle.NEON_MAGENTA if d_id == "master" else NeonStyle.NEON_AMBER, Vector2(0, 23), 11)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var cap_d := d_id
 		b.pressed.connect(func():
@@ -467,7 +474,7 @@ func _build_page_gameplay(host: Control) -> void:
 	rule_row.add_theme_constant_override("separation", 6)
 	_rules_box.add_child(rule_row)
 
-	_aka_btn = NeonStyle.make_button("", NeonStyle.NEON_CRIMSON, Vector2(0, 26), 12)
+	_aka_btn = NeonStyle.make_button("", NeonStyle.NEON_CRIMSON, Vector2(0, 23), 12)
 	_aka_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_aka_btn.pressed.connect(func():
 		SfxManager.play("hover")
@@ -478,7 +485,7 @@ func _build_page_gameplay(host: Control) -> void:
 	)
 	rule_row.add_child(_aka_btn)
 
-	_kuitan_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(0, 26), 12)
+	_kuitan_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(0, 23), 12)
 	_kuitan_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_kuitan_btn.pressed.connect(func():
 		SfxManager.play("hover")
@@ -488,6 +495,116 @@ func _build_page_gameplay(host: Control) -> void:
 		settings_updated.emit()
 	)
 	rule_row.add_child(_kuitan_btn)
+
+	# External AI (MJAI protocol for Mortal / Akagi / custom bots)
+	_mjai_probe = MjaiBridge.new()
+	add_child(_mjai_probe)
+
+	var mjai_sep := ColorRect.new()
+	mjai_sep.custom_minimum_size = Vector2(0, 1)
+	mjai_sep.color = Color("#1e3150")
+	vb.add_child(mjai_sep)
+
+	var mjai_head := HBoxContainer.new()
+	mjai_head.add_theme_constant_override("separation", 6)
+	vb.add_child(mjai_head)
+
+	_mjai_lbl = Label.new()
+	_mjai_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mjai_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	NeonStyle.apply_label(_mjai_lbl, 12, NeonStyle.NEON_MAGENTA)
+	mjai_head.add_child(_mjai_lbl)
+
+	_mjai_toggle_btn = NeonStyle.make_button("", NeonStyle.NEON_MAGENTA, Vector2(126, 24), 12)
+	_mjai_toggle_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		Settings.mjai_enabled = not Settings.mjai_enabled
+		Settings.save_settings()
+		refresh()
+		settings_updated.emit()
+	)
+	mjai_head.add_child(_mjai_toggle_btn)
+
+	_mjai_seat_btn = NeonStyle.make_button("", NeonStyle.NEON_CYAN, Vector2(126, 24), 12)
+	_mjai_seat_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		var idx := Settings.MJAI_SEAT_MODES.find(Settings.mjai_seat_mode)
+		Settings.mjai_seat_mode = Settings.MJAI_SEAT_MODES[(idx + 1) % Settings.MJAI_SEAT_MODES.size()]
+		Settings.save_settings()
+		refresh()
+		settings_updated.emit()
+	)
+	mjai_head.add_child(_mjai_seat_btn)
+
+	var mjai_ep_row := HBoxContainer.new()
+	mjai_ep_row.add_theme_constant_override("separation", 6)
+	vb.add_child(mjai_ep_row)
+
+	_mjai_url_edit = LineEdit.new()
+	_mjai_url_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mjai_url_edit.custom_minimum_size = Vector2(0, 26)
+	_mjai_url_edit.add_theme_font_size_override("font_size", 12)
+	_mjai_url_edit.add_theme_color_override("font_color", NeonStyle.TEXT_MAIN)
+	_mjai_url_edit.add_theme_stylebox_override("normal", NeonStyle.panel(Color("#3a4966"), Color("#0b1222", 0.95), 1, 4))
+	_mjai_url_edit.add_theme_stylebox_override("focus", NeonStyle.panel(NeonStyle.NEON_CYAN, Color("#0d1628", 0.98), 1, 4))
+	_mjai_url_edit.text_submitted.connect(func(txt: String):
+		Settings.mjai_endpoint = txt.strip_edges()
+		Settings.save_settings()
+		_mjai_status_override = ""
+		refresh()
+		settings_updated.emit()
+	)
+	_mjai_url_edit.focus_exited.connect(func():
+		var cleaned := _mjai_url_edit.text.strip_edges()
+		if cleaned != Settings.mjai_endpoint:
+			Settings.mjai_endpoint = cleaned
+			Settings.save_settings()
+			settings_updated.emit()
+	)
+	mjai_ep_row.add_child(_mjai_url_edit)
+
+	_mjai_test_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(94, 26), 12)
+	_mjai_test_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		Settings.mjai_endpoint = _mjai_url_edit.text.strip_edges()
+		Settings.save_settings()
+		_mjai_status_override = I18n.t("mjai_testing")
+		_mjai_status_color = NeonStyle.NEON_AMBER
+		_refresh_mjai_controls()
+		_mjai_probe.test_connection(Settings.mjai_endpoint, func(ok: bool, msg: String):
+			if not is_instance_valid(self):
+				return
+			_mjai_status_override = I18n.t("mjai_test_ok" if ok else "mjai_test_fail", {"msg": msg})
+			_mjai_status_color = NeonStyle.NEON_GREEN if ok else NeonStyle.NEON_CRIMSON
+			_refresh_mjai_controls()
+		)
+	)
+	mjai_ep_row.add_child(_mjai_test_btn)
+
+	_mjai_status_lbl = Label.new()
+	_mjai_status_lbl.clip_text = true
+	_mjai_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	NeonStyle.apply_label(_mjai_status_lbl, 12, Color("#9fb3d6"))
+	vb.add_child(_mjai_status_lbl)
+
+func _refresh_mjai_controls() -> void:
+	if _mjai_lbl == null:
+		return
+	_mjai_lbl.text = I18n.t("sec_mjai")
+	_mjai_toggle_btn.text = "%s: %s" % [I18n.t("mjai_toggle"), "ON" if Settings.mjai_enabled else "OFF"]
+	NeonStyle.apply_button_style(_mjai_toggle_btn, NeonStyle.NEON_MAGENTA if Settings.mjai_enabled else Color("#3a4966"), 12)
+	_mjai_seat_btn.text = I18n.t("mjai_seat_" + Settings.mjai_seat_mode)
+	NeonStyle.apply_button_style(_mjai_seat_btn, NeonStyle.NEON_CYAN if Settings.mjai_enabled else Color("#3a4966"), 12)
+	if not _mjai_url_edit.has_focus():
+		_mjai_url_edit.text = Settings.mjai_endpoint
+	_mjai_url_edit.placeholder_text = I18n.t("mjai_endpoint_ph")
+	_mjai_test_btn.text = I18n.t("mjai_test_btn")
+	if _mjai_status_override != "":
+		_mjai_status_lbl.text = _mjai_status_override
+		_mjai_status_lbl.add_theme_color_override("font_color", _mjai_status_color)
+	else:
+		_mjai_status_lbl.text = I18n.t("mjai_hint")
+		_mjai_status_lbl.add_theme_color_override("font_color", Color("#9fb3d6"))
 
 func _sync_tab_visibility() -> void:
 	for tid: String in TAB_ORDER:
@@ -574,6 +691,8 @@ func refresh() -> void:
 
 	_kuitan_btn.text = "%s: %s" % [I18n.t("rule_kuitan"), "ON" if Settings.kuitan_allowed else "OFF"]
 	NeonStyle.apply_button_style(_kuitan_btn, NeonStyle.NEON_GREEN if Settings.kuitan_allowed else Color("#3a4966"), 12)
+
+	_refresh_mjai_controls()
 
 	# Footer
 	if _exit_match_btn != null:

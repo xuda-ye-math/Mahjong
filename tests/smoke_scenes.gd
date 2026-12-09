@@ -539,5 +539,97 @@ func _ready() -> void:
 	modal2.queue_free()
 	StatsManager.delete_all_bookmarks()
 
+	# Live MJAI TCPServer loopback test (including hello/join + 2-step Riichi reach -> dahai)
+	var srv := TCPServer.new()
+	var listen_port := 0
+	for cand_port in range(18920, 18940):
+		if srv.listen(cand_port, "127.0.0.1") == OK:
+			listen_port = cand_port
+			break
+	if listen_port == 0:
+		printerr("[FAIL] Could not bind local TCPServer for MJAI loopback test")
+		errs += 1
+	else:
+		var prev_en := Settings.mjai_enabled
+		var prev_ep := Settings.mjai_endpoint
+		var prev_sm := Settings.mjai_seat_mode
+		var prev_to := Settings.mjai_timeout_sec
+		Settings.mjai_enabled = true
+		Settings.mjai_endpoint = "tcp://127.0.0.1:%d" % listen_port
+		Settings.mjai_seat_mode = "all"
+		Settings.mjai_timeout_sec = 3.0
+
+		var eng_m := MatchEngine.new()
+		eng_m.start_match(RulesConfig.from_mode("4p_east"), 777)
+		eng_m.hands[1] = MahjongTile.parse_hand_notation("123m456p789s23m55z")
+		var draw1 := MahjongTile.parse_hand_notation("1m")
+		eng_m.hands[1].append(draw1[0])
+		eng_m.turn_seat = 1
+		eng_m.drawn_tile_id = draw1[0]
+		eng_m.phase = MatchEngine.Phase.WAIT_SELF_ACTION
+		var acts1 := eng_m.get_self_actions(1)
+		var riichi_cut_code := MjaiProtocol.tile_id_to_mjai(int(acts1["riichi_discards"][0]), true)
+
+		var bridge := MjaiBridge.new()
+		add_child(bridge)
+		var got_res := {"done": false, "act": {}}
+		bridge.request_self_action(eng_m, 1, func(act: Dictionary):
+			got_res["act"] = act
+			got_res["done"] = true
+		)
+
+		var peer: StreamPeerTCP = null
+		var rx_acc := ""
+		var sent_hello := false
+		for _tick in range(120):
+			if peer == null and srv.is_connection_available():
+				peer = srv.take_connection()
+			if peer != null:
+				peer.poll()
+				if not sent_hello and peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+					peer.put_data((JSON.stringify({"type": "hello"}) + "\n").to_utf8_buffer())
+					sent_hello = true
+				var av := peer.get_available_bytes()
+				if av > 0:
+					rx_acc += peer.get_utf8_string(av)
+				while rx_acc.find("\n") != -1:
+					var nl := rx_acc.find("\n")
+					var line := rx_acc.substr(0, nl).strip_edges()
+					rx_acc = rx_acc.substr(nl + 1)
+					if line == "":
+						continue
+					var msg: Variant = JSON.parse_string(line)
+					if typeof(msg) != TYPE_DICTIONARY:
+						continue
+					var mtype := str((msg as Dictionary).get("type", ""))
+					if mtype == "join":
+						continue
+					elif mtype == "tsumo" and int((msg as Dictionary).get("actor", -1)) == 0:
+						# Passive event -> none; Wait: for self action on seat 1, reply reach on the final event
+						peer.put_data((JSON.stringify({"type": "reach", "actor": 1}) + "\n").to_utf8_buffer())
+					elif mtype == "reach":
+						peer.put_data((JSON.stringify({"type": "dahai", "actor": 1, "pai": riichi_cut_code, "tsumogiri": false}) + "\n").to_utf8_buffer())
+					else:
+						peer.put_data((JSON.stringify({"type": "none"}) + "\n").to_utf8_buffer())
+			if bool(got_res["done"]):
+				break
+			await get_tree().process_frame
+
+		var act_out: Dictionary = got_res["act"]
+		if not bool(got_res["done"]) or str(act_out.get("action", "")) != "discard" or not bool(act_out.get("riichi", false)):
+			printerr("[FAIL] MJAI TCP loopback 2-step Riichi failed: done=%s act=%s" % [str(got_res["done"]), str(act_out)])
+			errs += 1
+		else:
+			print("  [OK] MjaiBridge TCP NDJSON loopback & 2-step Riichi (reach -> dahai) verified")
+
+		if peer != null:
+			peer.disconnect_from_host()
+		srv.stop()
+		bridge.queue_free()
+		Settings.mjai_enabled = prev_en
+		Settings.mjai_endpoint = prev_ep
+		Settings.mjai_seat_mode = prev_sm
+		Settings.mjai_timeout_sec = prev_to
+
 	print("=== Smoke Test Complete (errors=%d) ===" % errs)
 	get_tree().quit(0 if errs == 0 else 1)

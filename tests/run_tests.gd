@@ -26,6 +26,7 @@ func _init() -> void:
 	_test_daiminkan_and_kuikae_and_snapshot()
 	_test_brawl_and_shouminkan_fixes()
 	_test_global_mistakes_and_frontier_and_calls()
+	_test_mjai_protocol()
 	print("===============================================")
 	print("Passed: %d | Failed: %d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -1063,3 +1064,76 @@ func _test_global_mistakes_and_frontier_and_calls() -> void:
 	_assert_true(seen_dm, "Tenhou import emitted daiminkan event")
 	_assert_true(seen_tsumo, "Tenhou import emitted tsumogiri=true on code 60 discard")
 	print("  [GlobalMistakes + Frontier + TenhouDaiminkan] verified")
+
+func _test_mjai_protocol() -> void:
+	# 1. Tile conversion round-trip across all 34 types + red fives + "?"
+	for t in range(34):
+		var normal_tid := t * 4 + (1 if (t == 4 or t == 13 or t == 22) else 0)
+		var code := MjaiProtocol.tile_id_to_mjai(normal_tid, true)
+		_assert_eq(MjaiProtocol.mjai_to_tile_type(code), t, "MJAI round-trip type %d (%s)" % [t, code])
+	_assert_eq(MjaiProtocol.tile_id_to_mjai(MahjongTile.RED_5M_ID, true), "5mr", "Red 5m -> 5mr")
+	_assert_eq(MjaiProtocol.tile_id_to_mjai(MahjongTile.RED_5P_ID, true), "5pr", "Red 5p -> 5pr")
+	_assert_eq(MjaiProtocol.tile_id_to_mjai(MahjongTile.RED_5S_ID, true), "5sr", "Red 5s -> 5sr")
+	_assert_eq(MjaiProtocol.tile_id_to_mjai(-1, true), "?", "Unknown tile -> ?")
+	_assert_eq(MjaiProtocol.mjai_to_tile_type("?"), -1, "? -> -1")
+
+	# 2. Endpoint URL parser
+	var ep_http := MjaiBridge.parse_endpoint("http://127.0.0.1:8080/react")
+	_assert_true(bool(ep_http.get("ok", false)) and ep_http["scheme"] == "http" and int(ep_http["port"]) == 8080 and ep_http["path"] == "/react", "Parse HTTP endpoint")
+	var ep_tcp := MjaiBridge.parse_endpoint("127.0.0.1:9001")
+	_assert_true(bool(ep_tcp.get("ok", false)) and ep_tcp["scheme"] == "tcp" and int(ep_tcp["port"]) == 9001, "Parse bare host:port as TCP")
+	var ep_ws := MjaiBridge.parse_endpoint("ws://localhost:7777/mjai")
+	_assert_true(bool(ep_ws.get("ok", false)) and ep_ws["scheme"] == "ws" and int(ep_ws["port"]) == 7777, "Parse WS endpoint")
+	_assert_true(not bool(MjaiBridge.parse_endpoint("").get("ok", false)), "Empty endpoint rejected")
+
+	# 3. Incremental event translation & strict per-seat information hiding
+	var eng := MatchEngine.new()
+	eng.start_match(RulesConfig.from_mode("4p_east"), 2026)
+	var st_seat2 := MjaiProtocol.create_session_state()
+	var evs := MjaiProtocol.collect_new_events(eng, 2, st_seat2)
+	_assert_true(evs.size() >= 3, "Initial MJAI batch emits start_game, start_kyoku, tsumo")
+	_assert_eq(str(evs[0].get("type", "")), "start_game", "Event 0 is start_game")
+	_assert_eq(str(evs[1].get("type", "")), "start_kyoku", "Event 1 is start_kyoku")
+	var tehais: Array = evs[1]["tehais"]
+	_assert_eq(str(tehais[0][0]), "?", "Opponent seat 0 starting hand is masked '?' for seat 2")
+	_assert_eq(str(tehais[1][0]), "?", "Opponent seat 1 starting hand is masked '?' for seat 2")
+	_assert_eq(str(tehais[3][0]), "?", "Opponent seat 3 starting hand is masked '?' for seat 2")
+	_assert_true(str(tehais[2][0]) != "?", "Own seat 2 starting hand is visible for seat 2")
+	_assert_eq(str(evs[2].get("type", "")), "tsumo", "Event 2 is dealer draw")
+	_assert_eq(str(evs[2].get("pai", "")), "?", "Dealer draw tile is masked '?' for seat 2")
+
+	# 4. Self-action & claim validation (including illegal move rejection & Aka-5 Pon/Chi matching)
+	var eng2 := MatchEngine.new()
+	eng2.start_match(RulesConfig.from_mode("4p_east"), 42)
+	eng2.hands[0] = MahjongTile.parse_hand_notation("234m456p789s123m55z")
+	var drawn0: Array[int] = MahjongTile.parse_hand_notation("4m")
+	eng2.hands[0].append(drawn0[0])
+	eng2.drawn_tile_id = drawn0[0]
+	eng2.turn_seat = 0
+	eng2.phase = MatchEngine.Phase.WAIT_SELF_ACTION
+	var leg0 := eng2.get_legal_discards(0)
+	var cut_tid := leg0[0]
+	var cut_code := MjaiProtocol.tile_id_to_mjai(cut_tid, true)
+	var ok_dahai := MjaiProtocol.parse_self_action(eng2, 0, {"type": "dahai", "actor": 0, "pai": cut_code, "tsumogiri": false}, false)
+	_assert_eq(str(ok_dahai.get("action", "")), "discard", "Legal dahai parses to discard")
+	_assert_eq(int(ok_dahai.get("tile_id", -1)), cut_tid, "Legal dahai resolves exact tile_id")
+	var bad_dahai := MjaiProtocol.parse_self_action(eng2, 0, {"type": "dahai", "actor": 0, "pai": "7z", "tsumogiri": false}, false)
+	_assert_true(bad_dahai.is_empty(), "Illegal dahai (tile not in hand) returns empty for safe fallback")
+	var bad_hora := MjaiProtocol.parse_self_action(eng2, 0, {"type": "hora", "actor": 0}, false)
+	_assert_true(bad_hora.is_empty(), "Illegal hora (not winning hand) returns empty")
+
+	# Aka-5 Pon selection
+	eng2.hands[1] = MahjongTile.parse_hand_notation("0m5m123p456s789s11z")
+	eng2.melds[1] = []
+	eng2.hands[0] = MahjongTile.parse_hand_notation("123m456p789s234m5m")
+	eng2.hands[0].append(MahjongTile.parse_hand_notation("9z" if false else "1z")[0])
+	var disc_5m: int = int(eng2.hands[0][12]) # normal 5m
+	eng2.turn_seat = 0
+	eng2.drawn_tile_id = eng2.hands[0][13]
+	eng2.do_discard(0, disc_5m, false)
+	var pon_red := MjaiProtocol.parse_claim_action(eng2, 1, {"type": "pon", "actor": 1, "target": 0, "pai": "5m", "consumed": ["5mr", "5m"]})
+	_assert_eq(str(pon_red.get("type", "")), "pon", "MJAI Pon with red-5 parses cleanly")
+	_assert_true(MahjongTile.RED_5M_ID in pon_red.get("tiles", []), "MJAI Pon preserves red-5 selection")
+	var skip_cl := MjaiProtocol.parse_claim_action(eng2, 1, {"type": "none", "actor": 1})
+	_assert_eq(str(skip_cl.get("type", "")), "skip", "MJAI none claim parses to skip")
+	print("  [MjaiProtocol] verified")

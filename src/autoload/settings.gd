@@ -11,6 +11,7 @@ signal color_contrast_changed(value: float)
 const CFG_PATH := "user://settings.cfg"
 const TILE_BACK_COLORS: Array[String] = ["green", "blue", "yellow", "pink", "purple", "red", "jade_ginkgo"]
 const TABLE_STYLES: Array[String] = ["pixel", "hd"]
+const MJAI_SEAT_MODES: Array[String] = ["all", "top", "right"]
 
 var fullscreen: bool = false
 var was_maximized: bool = true
@@ -47,6 +48,12 @@ var kuitan_allowed: bool = true
 var player_character_id: String = "roxy"
 var player_character_skins: Dictionary = {}
 var player_nickname: String = ""
+
+# External MJAI AI bot settings (Mortal / Akagi / any MJAI-compatible endpoint)
+var mjai_enabled: bool = false
+var mjai_endpoint: String = "http://127.0.0.1:8080/react"
+var mjai_seat_mode: String = "all"      # "all", "top", "right"
+var mjai_timeout_sec: float = 5.0
 
 func _ready() -> void:
 	load_settings()
@@ -98,6 +105,11 @@ func load_settings() -> void:
 	elif player_character_id in ["tsumugi", "momo", "rin", "yoi", "mio", ""]:
 		player_character_id = "roxy"
 	player_nickname = str(cfg.get_value("profile", "nickname", ""))
+	mjai_enabled = bool(cfg.get_value("mjai", "enabled", false))
+	mjai_endpoint = str(cfg.get_value("mjai", "endpoint", "http://127.0.0.1:8080/react"))
+	var raw_ms := str(cfg.get_value("mjai", "seat_mode", "all"))
+	mjai_seat_mode = raw_ms if raw_ms in MJAI_SEAT_MODES else "all"
+	mjai_timeout_sec = clampf(float(cfg.get_value("mjai", "timeout_sec", 5.0)), 1.0, 30.0)
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -131,6 +143,10 @@ func save_settings() -> void:
 	cfg.set_value("profile", "character_id", player_character_id)
 	cfg.set_value("profile", "character_skins", player_character_skins)
 	cfg.set_value("profile", "nickname", player_nickname)
+	cfg.set_value("mjai", "enabled", mjai_enabled)
+	cfg.set_value("mjai", "endpoint", mjai_endpoint)
+	cfg.set_value("mjai", "seat_mode", mjai_seat_mode)
+	cfg.set_value("mjai", "timeout_sec", mjai_timeout_sec)
 	cfg.save(CFG_PATH)
 	settings_changed.emit()
 
