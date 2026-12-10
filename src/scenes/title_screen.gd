@@ -46,7 +46,6 @@ var _stats_title_lbl: Label
 var _stats_sub_lbl: Label
 var _stats_badge_lbl: Label
 var _quit_btn: Button
-var _credits_lbl: Label
 
 const ReplayModalCls = preload("res://src/ui/replay_modal.gd")
 const BrawlLobbyModalCls = preload("res://src/ui/brawl_lobby_modal.gd")
@@ -61,6 +60,7 @@ var _stats_overlay: Control
 var _stats_panel: PanelContainer
 
 func _ready() -> void:
+	Updater.mark_boot_ok()
 	GameSession.sync_from_settings_for_solo()
 	theme = I18n.get_theme()
 	I18n.locale_changed.connect(_on_locale_changed)
@@ -579,16 +579,6 @@ func _build_ui() -> void:
 	_stats_sub_lbl = stats_c["sub"]
 	_stats_badge_lbl = stats_c["badge"]
 
-	# Bottom-center author credits
-	_credits_lbl = Label.new()
-	_credits_lbl.position = Vector2(220, 496)
-	_credits_lbl.size = Vector2(520, 20)
-	_credits_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_credits_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_credits_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	NeonStyle.apply_label(_credits_lbl, 12, Color("#d4b483", 0.88))
-	add_child(_credits_lbl)
-
 	# === MODALS & VFX OVERLAY ===
 	_vfx = VfxOverlay.new()
 	add_child(_vfx)
@@ -819,8 +809,6 @@ func _refresh_texts() -> void:
 		_char_name_lbl.text = prof.get_display_name()
 		_char_hint_lbl.text = I18n.t("home_char")
 		_char_hint_lbl.add_theme_color_override("font_color", acc.lightened(0.18))
-	if _credits_lbl != null:
-		_credits_lbl.text = I18n.t("credits_authors")
 
 func _apply_brawl_rainbow_style(btn: Button) -> void:
 	btn.clip_contents = true

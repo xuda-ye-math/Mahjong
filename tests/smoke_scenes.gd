@@ -342,6 +342,32 @@ func _ready() -> void:
 	else:
 		print("  [OK] Table3DView.compute_river_layout carried Riichi tilt across called tiles & preserved tsumogiri")
 
+	# Verify compute_meld_placement places the sideways called tile toward the source seat (kamicha left, toimen middle, shimocha right)
+	var m_chi_kami := Table3DView.compute_meld_placement({"type": "chi", "tiles": [12, 17, 21], "called_tile": 12, "from_rel": 3}, 4)
+	var m_chi_kami_ids := [int(m_chi_kami[2]["tile_id"]), int(m_chi_kami[1]["tile_id"]), int(m_chi_kami[0]["tile_id"])]
+	var m_chi_mid := Table3DView.compute_meld_placement({"type": "chi", "tiles": [12, 17, 21], "called_tile": 17, "from_rel": 3}, 4)
+	var m_chi_mid_ids := [int(m_chi_mid[2]["tile_id"]), int(m_chi_mid[1]["tile_id"]), int(m_chi_mid[0]["tile_id"])]
+	var m_pon_toi := Table3DView.compute_meld_placement({"type": "pon", "tiles": [104, 105, 106], "called_tile": 105, "from_rel": 2}, 4)
+	var m_pon_shimo := Table3DView.compute_meld_placement({"type": "pon", "tiles": [104, 105, 106], "called_tile": 106, "from_rel": 1}, 4)
+	var m_3p_kami := Table3DView.compute_meld_placement({"type": "pon", "tiles": [104, 105, 106], "called_tile": 104, "from_rel": 2}, 3)
+	var m_3p_shimo := Table3DView.compute_meld_placement({"type": "pon", "tiles": [104, 105, 106], "called_tile": 106, "from_rel": 1}, 3)
+	var m_shou := Table3DView.compute_meld_placement({"type": "shouminkan", "tiles": [104, 105, 106, 107], "called_tile": 104, "from_rel": 3}, 4)
+	var m_ankan := Table3DView.compute_meld_placement({"type": "ankan", "tiles": [4, 5, 6, 7], "from_rel": 0}, 4)
+	var meld_ok := (
+		m_chi_kami_ids == [12, 17, 21] and bool(m_chi_kami[2]["side"]) and not bool(m_chi_kami[1]["side"]) and not bool(m_chi_kami[0]["side"])
+		and m_chi_mid_ids == [17, 12, 21] and bool(m_chi_mid[2]["side"]) and not bool(m_chi_mid[1]["side"])
+		and bool(m_pon_toi[1]["side"]) and int(m_pon_toi[1]["tile_id"]) == 105
+		and bool(m_pon_shimo[0]["side"]) and int(m_pon_shimo[0]["tile_id"]) == 106
+		and bool(m_3p_kami[2]["side"]) and bool(m_3p_shimo[0]["side"])
+		and m_shou.size() == 4 and bool(m_shou[3]["added"]) and int(m_shou[3]["tile_id"]) == 107 and bool(m_shou[2]["side"]) and int(m_shou[2]["tile_id"]) == 104
+		and m_ankan.size() == 4 and bool(m_ankan[0]["back"]) and not bool(m_ankan[1]["back"]) and not bool(m_ankan[2]["back"]) and bool(m_ankan[3]["back"]) and not bool(m_ankan[0]["side"])
+	)
+	if not meld_ok:
+		printerr("[FAIL] Table3DView.compute_meld_placement failed: chi_kami=%s chi_mid=%s shou=%s" % [str(m_chi_kami), str(m_chi_mid), str(m_shou)])
+		errs += 1
+	else:
+		print("  [OK] Table3DView.compute_meld_placement puts the claimed tile on the source seat's side")
+
 	var view_px := Table3DViewPixel.new()
 	var view_hd := Table3DViewHD.new()
 	add_child(view_px)
@@ -631,5 +657,225 @@ func _ready() -> void:
 		Settings.mjai_seat_mode = prev_sm
 		Settings.mjai_timeout_sec = prev_to
 
+	# Updater static helpers + local HTTP manifest/download/sha256 loopback + Version tab UI check
+	var upd := get_node_or_null("/root/Updater")
+	if upd == null:
+		printerr("[FAIL] Updater autoload missing")
+		errs += 1
+	else:
+		var cmp_ok: bool = (
+			upd.compare_versions("0.3.6", "0.3.10") < 0
+			and upd.compare_versions("v0.4.0", "0.3.9") > 0
+			and upd.compare_versions("0.3.6", "0.3.6.0") == 0
+		)
+		var base_v: String = str(upd.base_version)
+		var eng_v: String = str(upd.engine_version_string())
+		var compat_good := {
+			"version": "9.9.9",
+			"patch": {"url": "http://127.0.0.1/p.pck", "sha256": "abc", "base_versions": [base_v], "engine": eng_v},
+		}
+		var compat_bad_base := {
+			"version": "9.9.9",
+			"patch": {"url": "http://127.0.0.1/p.pck", "sha256": "abc", "base_versions": ["0.0.1"], "engine": eng_v},
+		}
+		var compat_bad_eng := {
+			"version": "9.9.9",
+			"patch": {"url": "http://127.0.0.1/p.pck", "sha256": "abc", "base_versions": [base_v], "engine": "9.9.9"},
+		}
+		var compat_no_sha := {
+			"version": "9.9.9",
+			"patch": {"url": "http://127.0.0.1/p.pck", "sha256": "", "base_versions": [base_v], "engine": eng_v},
+		}
+		var compat_old_ver := {
+			"version": base_v,
+			"patch": {"url": "http://127.0.0.1/p.pck", "sha256": "abc", "base_versions": [base_v], "engine": eng_v},
+		}
+		if not (cmp_ok and upd.is_patch_compatible(compat_good, base_v, eng_v)
+				and not upd.is_patch_compatible(compat_bad_base, base_v, eng_v)
+				and not upd.is_patch_compatible(compat_bad_eng, base_v, eng_v)
+				and not upd.is_patch_compatible(compat_no_sha, base_v, eng_v)
+				and not upd.is_patch_compatible(compat_old_ver, base_v, eng_v)):
+			printerr("[FAIL] Updater compare_versions / is_patch_compatible check failed")
+			errs += 1
+
+		var test_root := "user://nmp_update_test"
+		var src_dir := test_root.path_join("src")
+		var dl_dir := test_root.path_join("dl")
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(src_dir))
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dl_dir))
+		var probe_src := src_dir.path_join("probe.txt")
+		var pf := FileAccess.open(probe_src, FileAccess.WRITE)
+		pf.store_string("hot_patch_probe_ok")
+		pf.close()
+		var probe_pck := src_dir.path_join("probe.pck")
+		var packer := PCKPacker.new()
+		var pck_ok := (packer.pck_start(ProjectSettings.globalize_path(probe_pck)) == OK
+			and packer.add_file("res://data/__nmp_patch_probe.txt", ProjectSettings.globalize_path(probe_src)) == OK
+			and packer.flush() == OK)
+		var pck_bytes := FileAccess.get_file_as_bytes(probe_pck)
+		var pck_sha := FileAccess.get_sha256(probe_pck)
+
+		var usrv := TCPServer.new()
+		var uport := -1
+		for cand in range(28881, 28940):
+			if usrv.listen(cand, "127.0.0.1") == OK:
+				uport = cand
+				break
+		if not pck_ok or uport < 0 or pck_bytes.is_empty():
+			printerr("[FAIL] Could not prepare probe.pck or HTTP loopback server for Updater test")
+			errs += 1
+		else:
+			var good_manifest := {
+				"version": "9.9.9",
+				"notes": {"zh_CN": "测试热更新说明"},
+				"full": {"url": "https://github.com/xuda-ye-math/Mahjong/releases/tag/v9.9.9"},
+				"patch": {
+					"url": "http://127.0.0.1:%d/probe.pck" % uport,
+					"sha256": pck_sha,
+					"size": pck_bytes.size(),
+					"base_versions": [base_v],
+					"engine": eng_v,
+				},
+			}
+			var bad_manifest := good_manifest.duplicate(true)
+			(bad_manifest["patch"] as Dictionary)["sha256"] = "0".repeat(64)
+			var serve_state := {"manifest": good_manifest}
+
+			var poll_http := func(peers: Array) -> void:
+				while usrv.is_connection_available():
+					var p := usrv.take_connection()
+					if p != null:
+						peers.append({"peer": p, "buf": ""})
+				for idx in range(peers.size() - 1, -1, -1):
+					var entry: Dictionary = peers[idx]
+					var p: StreamPeerTCP = entry["peer"]
+					p.poll()
+					var avail := p.get_available_bytes()
+					if avail > 0:
+						entry["buf"] = str(entry["buf"]) + p.get_utf8_string(avail)
+					var req_txt: String = str(entry["buf"])
+					if req_txt.find("\r\n\r\n") != -1 or req_txt.find("\n\n") != -1:
+						var path := "/"
+						var parts := req_txt.split(" ")
+						if parts.size() >= 2:
+							path = parts[1]
+						var payload := PackedByteArray()
+						var ctype := "application/json; charset=utf-8"
+						if path.begins_with("/probe.pck"):
+							payload = pck_bytes
+							ctype = "application/octet-stream"
+						else:
+							payload = (JSON.stringify(serve_state["manifest"])).to_utf8_buffer()
+						var hdr := (
+							"HTTP/1.1 200 OK\r\n"
+							+ "Content-Type: %s\r\n" % ctype
+							+ "Content-Length: %d\r\n" % payload.size()
+							+ "Connection: close\r\n\r\n"
+						).to_utf8_buffer()
+						p.put_data(hdr)
+						p.put_data(payload)
+						p.disconnect_from_host()
+						peers.remove_at(idx)
+
+			var http_peers: Array = []
+			upd.set_overrides_for_test(dl_dir, "http://127.0.0.1:%d/update.json" % uport)
+			upd.check_for_updates()
+			var t0 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 10000 and str(upd.status) == "checking":
+				poll_http.call(http_peers)
+				await get_tree().process_frame
+			var avail_ok: bool = (str(upd.status) == "available" and bool(upd.can_hot_patch()))
+			var ready_ok := false
+			var mounted_ok := false
+			if avail_ok:
+				upd.start_update()
+				var t1 := Time.get_ticks_msec()
+				while Time.get_ticks_msec() - t1 < 10000 and str(upd.status) == "downloading":
+					poll_http.call(http_peers)
+					await get_tree().process_frame
+				var final_pck := dl_dir.path_join("patch_9.9.9.pck")
+				var st_dict = JSON.parse_string(FileAccess.get_file_as_string(dl_dir.path_join("state.json"))) if FileAccess.file_exists(dl_dir.path_join("state.json")) else {}
+				ready_ok = (
+					str(upd.status) == "ready"
+					and FileAccess.file_exists(final_pck)
+					and typeof(st_dict) == TYPE_DICTIONARY
+					and str((st_dict as Dictionary).get("version", "")) == "9.9.9"
+					and str((st_dict as Dictionary).get("sha256", "")) == pck_sha
+				)
+				if ready_ok:
+					mounted_ok = ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(final_pck), true) and FileAccess.file_exists("res://data/__nmp_patch_probe.txt")
+				if FileAccess.file_exists(final_pck):
+					DirAccess.remove_absolute(ProjectSettings.globalize_path(final_pck))
+			# Corrupt-SHA256 rejection test
+			serve_state["manifest"] = bad_manifest
+			upd.set_overrides_for_test(dl_dir, "http://127.0.0.1:%d/update.json" % uport)
+			upd.check_for_updates()
+			var t2 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t2 < 10000 and str(upd.status) == "checking":
+				poll_http.call(http_peers)
+				await get_tree().process_frame
+			if str(upd.status) == "available":
+				upd.start_update()
+				var t3 := Time.get_ticks_msec()
+				while Time.get_ticks_msec() - t3 < 10000 and str(upd.status) == "downloading":
+					poll_http.call(http_peers)
+					await get_tree().process_frame
+			var sha_rejected: bool = (str(upd.status) == "error" and str(upd.last_error_kind) == "download" and not FileAccess.file_exists(dl_dir.path_join("patch_9.9.9.pck")))
+			for entry in http_peers:
+				(entry["peer"] as StreamPeerTCP).disconnect_from_host()
+			usrv.stop()
+			if not (avail_ok and ready_ok and mounted_ok and sha_rejected):
+				printerr("[FAIL] Updater loopback failed: avail=%s ready=%s mounted=%s sha_rejected=%s status=%s detail=%s" % [str(avail_ok), str(ready_ok), str(mounted_ok), str(sha_rejected), str(upd.status), str(upd.status_detail)])
+				errs += 1
+			else:
+				print("  [OK] Updater manifest check, local download, sha256 verify & pack mount verified")
+
+		upd.clear_test_overrides()
+		_rm_tree_recursive(ProjectSettings.globalize_path(test_root))
+
+		# Version tab UI & credits move verification
+		var tp2 := load("res://src/scenes/title_screen.tscn") as PackedScene
+		if tp2 == null:
+			printerr("[FAIL] Could not reload title_screen.tscn for Version tab check")
+			errs += 1
+		else:
+			var t2_node := tp2.instantiate()
+			add_child(t2_node)
+			await get_tree().process_frame
+			t2_node._settings_modal.open_modal("version")
+			await get_tree().process_frame
+			var sm: SettingsModal = t2_node._settings_modal
+			var ui_ok: bool = (
+				sm._tab_buttons.size() == 5
+				and sm._pages.has("version")
+				and (sm._pages["version"] as Control).visible
+				and (str(upd.current_version) in str(sm._ver_cur_lbl.text))
+				and sm._ver_credits_lbl.text == I18n.t("credits_authors")
+				and not ("_credits_lbl" in t2_node)
+			)
+			if not ui_ok:
+				printerr("[FAIL] Version tab UI or credits migration failed: tabs=%s cur=%s credits=%s" % [str(sm._tab_buttons.size()), str(sm._ver_cur_lbl.text), str(sm._ver_credits_lbl.text)])
+				errs += 1
+			else:
+				print("  [OK] Settings Version tab (5 tabs) & author credits migration verified")
+			t2_node.queue_free()
+
 	print("=== Smoke Test Complete (errors=%d) ===" % errs)
 	get_tree().quit(0 if errs == 0 else 1)
+
+func _rm_tree_recursive(abs_dir: String) -> void:
+	var d := DirAccess.open(abs_dir)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var fn := d.get_next()
+	while fn != "":
+		if fn != "." and fn != "..":
+			var sub := abs_dir.path_join(fn)
+			if d.current_is_dir():
+				_rm_tree_recursive(sub)
+			else:
+				DirAccess.remove_absolute(sub)
+		fn = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(abs_dir)
