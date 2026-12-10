@@ -1,23 +1,25 @@
 class_name SettingsModal
 extends ColorRect
 ## Unified Tabbed Settings Modal used by both Title Screen and In-Game Gear Settings.
-## Organizes settings cleanly into 4 uncluttered pages:
+## Organizes settings cleanly into 5 uncluttered pages:
 ##   1. General    ("general"):    Language, Display Mode (Windowed/Fullscreen), Discard Shake
 ##   2. Audio      ("audio"):      BGM, Character Voice, Mahjong SFX (Mute toggles + sliders)
-##   3. Appearance ("appearance"): 3D Table Style (Pixel Art default / HD Classic), Tile Back Color (5 colors)
-##   4. Gameplay   ("gameplay"):   In-Match Assist (Ri/Ho/Naki/Kiri/Speed/Helper) + Solo Match Rules (Title only)
+##   3. Appearance ("appearance"): 3D Table Style (Pixel Art default / HD Classic), Tile Back Color (7 styles)
+##   4. Gameplay   ("gameplay"):   In-Match Assist, Solo Match Rules (Title only), External AI (MJAI)
+##   5. Version    ("version"):    Current version, In-game hot-update check/download/restart, Credits
 
 signal settings_updated
 signal assist_option_changed(option_id: String)
 signal exit_match_requested
 signal modal_closed
 
-const TAB_ORDER: Array[String] = ["general", "audio", "appearance", "gameplay"]
+const TAB_ORDER: Array[String] = ["general", "audio", "appearance", "gameplay", "version"]
 const TAB_ACCENTS := {
 	"general": NeonStyle.NEON_GREEN,
 	"audio": NeonStyle.NEON_MAGENTA,
 	"appearance": NeonStyle.NEON_AMBER,
 	"gameplay": NeonStyle.NEON_CYAN,
+	"version": Color("#8fa8ff"),
 }
 
 var in_match_mode: bool = false
@@ -77,6 +79,18 @@ var _mjai_probe: MjaiBridge
 var _mjai_status_override: String = ""
 var _mjai_status_color: Color = Color("#9fb3d6")
 
+# Page 5: Version & Credits
+var _ver_cur_title_lbl: Label
+var _ver_cur_lbl: Label
+var _ver_base_lbl: Label
+var _ver_status_lbl: Label
+var _ver_notes_lbl: Label
+var _ver_progress: ProgressBar
+var _ver_check_btn: Button
+var _ver_update_btn: Button
+var _ver_credits_title_lbl: Label
+var _ver_credits_lbl: Label
+
 # Footer
 var _exit_match_btn: Button
 var _close_btn: Button
@@ -86,6 +100,29 @@ func _ready() -> void:
 	size = Vector2(960, 540)
 	visible = false
 	_build_ui()
+	var upd := _updater()
+	if upd != null and not upd.status_changed.is_connected(_refresh_version_page):
+		upd.status_changed.connect(_refresh_version_page)
+
+func _exit_tree() -> void:
+	var upd := _updater()
+	if upd != null and upd.status_changed.is_connected(_refresh_version_page):
+		upd.status_changed.disconnect(_refresh_version_page)
+
+func _process(_delta: float) -> void:
+	if not visible or _active_tab != "version":
+		return
+	var upd := _updater()
+	if upd == null or str(upd.status) != "downloading":
+		return
+	var pct := float(upd.get_progress()) * 100.0
+	if _ver_progress != null:
+		_ver_progress.value = pct
+	if _ver_status_lbl != null:
+		_ver_status_lbl.text = I18n.t("ver_status_downloading", {"pct": int(round(pct))})
+
+func _updater() -> Node:
+	return get_node_or_null("/root/Updater")
 
 func open_modal(initial_tab: String = "") -> void:
 	if initial_tab != "" and initial_tab in TAB_ORDER:
@@ -170,6 +207,7 @@ func _build_ui() -> void:
 	_build_page_audio(page_host)
 	_build_page_appearance(page_host)
 	_build_page_gameplay(page_host)
+	_build_page_version(page_host)
 
 	# Footer bar
 	var foot := HBoxContainer.new()
@@ -587,6 +625,162 @@ func _build_page_gameplay(host: Control) -> void:
 	NeonStyle.apply_label(_mjai_status_lbl, 12, Color("#9fb3d6"))
 	vb.add_child(_mjai_status_lbl)
 
+func _build_page_version(host: Control) -> void:
+	var vb := _make_page(host, "version", 10)
+
+	_ver_cur_title_lbl = Label.new()
+	NeonStyle.apply_label(_ver_cur_title_lbl, 12, Color("#8fa8ff"))
+	vb.add_child(_ver_cur_title_lbl)
+
+	_ver_cur_lbl = Label.new()
+	NeonStyle.apply_label(_ver_cur_lbl, 24, NeonStyle.NEON_CYAN)
+	vb.add_child(_ver_cur_lbl)
+
+	_ver_base_lbl = Label.new()
+	_ver_base_lbl.visible = false
+	NeonStyle.apply_label(_ver_base_lbl, 12, Color("#9fb3d6"))
+	vb.add_child(_ver_base_lbl)
+
+	_ver_status_lbl = Label.new()
+	_ver_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	NeonStyle.apply_label(_ver_status_lbl, 12, Color("#9fb3d6"))
+	vb.add_child(_ver_status_lbl)
+
+	_ver_progress = ProgressBar.new()
+	_ver_progress.min_value = 0.0
+	_ver_progress.max_value = 100.0
+	_ver_progress.value = 0.0
+	_ver_progress.show_percentage = false
+	_ver_progress.custom_minimum_size = Vector2(0, 10)
+	_ver_progress.visible = false
+	_ver_progress.add_theme_stylebox_override("background", NeonStyle.panel(Color("#3a4966"), Color("#0b1222"), 1, 3))
+	_ver_progress.add_theme_stylebox_override("fill", NeonStyle.panel(NeonStyle.NEON_CYAN, NeonStyle.NEON_CYAN, 1, 3))
+	vb.add_child(_ver_progress)
+
+	_ver_notes_lbl = Label.new()
+	_ver_notes_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ver_notes_lbl.max_lines_visible = 4
+	_ver_notes_lbl.visible = false
+	NeonStyle.apply_label(_ver_notes_lbl, 12, Color("#c9d6ee"))
+	vb.add_child(_ver_notes_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	vb.add_child(btn_row)
+
+	_ver_check_btn = NeonStyle.make_button("", NeonStyle.NEON_GREEN, Vector2(0, 34), 12)
+	_ver_check_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ver_check_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		var upd := _updater()
+		if upd != null:
+			upd.check_for_updates()
+	)
+	btn_row.add_child(_ver_check_btn)
+
+	_ver_update_btn = NeonStyle.make_button("", Color("#3a4966"), Vector2(0, 34), 12)
+	_ver_update_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ver_update_btn.pressed.connect(func():
+		SfxManager.play("hover")
+		var upd := _updater()
+		if upd == null:
+			return
+		var st: String = str(upd.status)
+		if st == "ready":
+			upd.restart_to_apply()
+		elif st == "available":
+			upd.start_update()
+	)
+	btn_row.add_child(_ver_update_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(spacer)
+
+	var div := ColorRect.new()
+	div.custom_minimum_size = Vector2(0, 2)
+	div.color = Color("#1e3150")
+	vb.add_child(div)
+
+	_ver_credits_title_lbl = Label.new()
+	NeonStyle.apply_label(_ver_credits_title_lbl, 12, NeonStyle.NEON_AMBER)
+	vb.add_child(_ver_credits_title_lbl)
+
+	_ver_credits_lbl = Label.new()
+	NeonStyle.apply_label(_ver_credits_lbl, 12, Color("#d4b483"))
+	vb.add_child(_ver_credits_lbl)
+
+func _refresh_version_page() -> void:
+	if _ver_cur_lbl == null:
+		return
+	var upd := _updater()
+	var cur_ver: String = str(upd.current_version) if upd != null else "0.3.6"
+	var base_ver: String = str(upd.base_version) if upd != null else cur_ver
+	var patched: bool = bool(upd.patch_active) if upd != null else false
+	var st: String = str(upd.status) if upd != null else "idle"
+	var detail: String = str(upd.status_detail) if upd != null else ""
+	var err_kind: String = str(upd.last_error_kind) if upd != null else ""
+
+	_ver_cur_title_lbl.text = I18n.t("ver_current")
+	_ver_cur_lbl.text = "v" + cur_ver
+	_ver_base_lbl.visible = patched
+	if patched:
+		_ver_base_lbl.text = I18n.t("ver_base_patched", {"base": base_ver})
+
+	var hot_ok: bool = bool(upd.can_hot_patch()) if upd != null else false
+	var status_col := Color("#9fb3d6")
+	match st:
+		"checking":
+			_ver_status_lbl.text = I18n.t("ver_status_checking")
+		"up_to_date":
+			_ver_status_lbl.text = I18n.t("ver_status_latest")
+		"available":
+			status_col = NeonStyle.NEON_GREEN
+			_ver_status_lbl.text = I18n.t("ver_status_available" if hot_ok else "ver_status_full_only", {"ver": detail})
+		"downloading":
+			var pct: int = int(round(float(upd.get_progress()) * 100.0)) if upd != null else 0
+			_ver_status_lbl.text = I18n.t("ver_status_downloading", {"pct": pct})
+			if _ver_progress != null:
+				_ver_progress.value = float(pct)
+		"ready":
+			status_col = NeonStyle.NEON_GREEN
+			_ver_status_lbl.text = I18n.t("ver_status_ready", {"ver": detail})
+		"opened":
+			_ver_status_lbl.text = I18n.t("ver_status_opened")
+		"error":
+			status_col = NeonStyle.NEON_CRIMSON
+			_ver_status_lbl.text = I18n.t("ver_status_dl_error" if err_kind == "download" else "ver_status_error", {"msg": detail})
+		_:
+			_ver_status_lbl.text = I18n.t("ver_status_idle")
+	_ver_status_lbl.add_theme_color_override("font_color", status_col)
+
+	_ver_progress.visible = (st == "downloading")
+
+	var notes_txt: String = str(upd.get_release_notes(I18n.current_locale)) if (upd != null and st == "available") else ""
+	_ver_notes_lbl.visible = (st == "available" and notes_txt != "")
+	if _ver_notes_lbl.visible:
+		_ver_notes_lbl.text = notes_txt
+
+	_ver_check_btn.text = I18n.t("ver_check_btn")
+	_ver_check_btn.disabled = (st == "checking" or st == "downloading")
+	NeonStyle.apply_button_style(_ver_check_btn, Color("#3a4966") if _ver_check_btn.disabled else NeonStyle.NEON_GREEN, 12)
+
+	if st == "available":
+		_ver_update_btn.text = I18n.t("ver_update_btn" if hot_ok else "ver_full_btn")
+		_ver_update_btn.disabled = false
+		NeonStyle.apply_button_style(_ver_update_btn, NeonStyle.NEON_CYAN if hot_ok else NeonStyle.NEON_AMBER, 12)
+	elif st == "ready":
+		_ver_update_btn.text = I18n.t("ver_restart_btn")
+		_ver_update_btn.disabled = false
+		NeonStyle.apply_button_style(_ver_update_btn, NeonStyle.NEON_MAGENTA, 12)
+	else:
+		_ver_update_btn.text = I18n.t("ver_update_btn")
+		_ver_update_btn.disabled = true
+		NeonStyle.apply_button_style(_ver_update_btn, Color("#3a4966"), 12)
+
+	_ver_credits_title_lbl.text = I18n.t("ver_sec_credits")
+	_ver_credits_lbl.text = I18n.t("credits_authors")
+
 func _refresh_mjai_controls() -> void:
 	if _mjai_lbl == null:
 		return
@@ -693,6 +887,7 @@ func refresh() -> void:
 	NeonStyle.apply_button_style(_kuitan_btn, NeonStyle.NEON_GREEN if Settings.kuitan_allowed else Color("#3a4966"), 12)
 
 	_refresh_mjai_controls()
+	_refresh_version_page()
 
 	# Footer
 	if _exit_match_btn != null:

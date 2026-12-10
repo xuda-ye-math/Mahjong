@@ -85,3 +85,83 @@ static func compute_river_layout(riv: Array) -> Array[Dictionary]:
 			"col": col,
 		})
 	return out
+
+static func compute_meld_placement(m: Dictionary, pcount: int) -> Array[Dictionary]:
+	## Meld tiles in PLACEMENT order: starts at the owner's RIGHT end and moves left (3D views lay melds from the right edge).
+	## The claimed tile is turned sideways on the side of the seat it came from: kamicha -> left end, toimen -> middle, shimocha -> right end.
+	## A shouminkan's added tile is returned LAST with "added" = true (stacked beside the sideways tile).
+	## Entry: {"tile_id": int, "side": bool, "added": bool, "back": bool}
+	var out: Array[Dictionary] = []
+	var mtype: String = str(m.get("type", "pon"))
+	var tiles: Array = m.get("tiles", [])
+	if tiles.is_empty():
+		return out
+
+	if mtype == "kita":
+		for t in tiles:
+			out.append({"tile_id": int(t), "side": false, "added": false, "back": false})
+		return out
+
+	var n: int = tiles.size()
+	if mtype == "ankan":
+		for i in range(n - 1, -1, -1):
+			out.append({
+				"tile_id": int(tiles[i]),
+				"side": false,
+				"added": false,
+				"back": (n == 4 and (i == 0 or i == n - 1)),
+			})
+		return out
+
+	var base: Array = tiles.slice(0, 3) if (mtype == "shouminkan" and n >= 4) else tiles.duplicate()
+	var added_tid: int = int(tiles[3]) if (mtype == "shouminkan" and n >= 4) else -1
+	var bn: int = base.size()
+	var from_rel: int = int(m.get("from_rel", 0))
+
+	var side_pos: int = -1
+	if bn >= 3:
+		if pcount == 2:
+			side_pos = 1
+		elif pcount == 3:
+			side_pos = (bn - 1) if from_rel == 1 else 0
+		else:
+			if from_rel == 1:
+				side_pos = bn - 1
+			elif from_rel == 2:
+				side_pos = 1
+			else:
+				side_pos = 0
+
+	var ltr: Array[int] = []
+	if side_pos < 0:
+		for t in base:
+			ltr.append(int(t))
+	else:
+		var called_raw: int = int(m.get("called_tile", -1))
+		var ci: int = base.find(called_raw)
+		if ci < 0 and called_raw >= 0:
+			var ct: int = called_raw >> 2
+			for i in range(bn):
+				if (int(base[i]) >> 2) == ct:
+					ci = i
+					break
+		if ci < 0:
+			ci = 0
+		var called_tid: int = int(base[ci])
+		var rest: Array[int] = []
+		for i in range(bn):
+			if i != ci:
+				rest.append(int(base[i]))
+		rest.insert(clampi(side_pos, 0, rest.size()), called_tid)
+		ltr = rest
+
+	for i in range(ltr.size() - 1, -1, -1):
+		out.append({
+			"tile_id": ltr[i],
+			"side": (i == side_pos),
+			"added": false,
+			"back": false,
+		})
+	if added_tid >= 0:
+		out.append({"tile_id": added_tid, "side": false, "added": true, "back": false})
+	return out

@@ -6,6 +6,7 @@ config_version=5
 [application]
 
 config/name="Neon Mahjong Parlor"
+config/version="0.3.7"
 run/main_scene="res://src/scenes/title_screen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/ui/app_icon.png"
@@ -13,6 +14,7 @@ config/windows_native_icon="res://assets/ui/app_icon.ico"
 
 [autoload]
 
+Updater="*res://src/autoload/updater.gd"
 I18n="*res://src/autoload/i18n.gd"
 Settings="*res://src/autoload/settings.gd"
 CharacterRegistry="*res://src/characters/character_registry.gd"

@@ -1418,33 +1418,14 @@ func _rebuild_melds(melds_by_vs: Array, aka: bool, pcount: int) -> void:
 
 		var cursor := 0.0
 		for m in mlist:
-			var mtype: String = str(m.get("type", "pon"))
-			var tiles: Array = m.get("tiles", [])
-			var from_rel: int = int(m.get("from_rel", 0))
-			var sideways_idx := -1
-			var base_count := mini(3, tiles.size()) if mtype == "shouminkan" else tiles.size()
-			if mtype != "ankan" and mtype != "kita" and base_count >= 3:
-				if pcount == 2:
-					sideways_idx = 1
-				elif pcount == 3:
-					sideways_idx = (base_count - 1) if from_rel == 1 else 0
-				else:
-					if from_rel == 3:
-						sideways_idx = 0
-					elif from_rel == 2:
-						sideways_idx = 1
-					elif from_rel == 1:
-						sideways_idx = base_count - 1
-					else:
-						sideways_idx = 0
-
+			var placement := Table3DView.compute_meld_placement(m, pcount)
 			var side_center_offset := 0.0
-			for i in range(tiles.size()):
-				var tid := int(tiles[i])
-				var is_ankan_back := (mtype == "ankan" and (i == 0 or i == 3))
+			for e in placement:
+				var tid := int(e["tile_id"])
+				var is_ankan_back := bool(e["back"])
 				var code := "back" if is_ankan_back else MahjongTile.code_of(tid, aka)
-				var is_side := (i == sideways_idx) and (mtype != "shouminkan" or i < 3)
-				var is_added_kan := (mtype == "shouminkan" and i == 3)
+				var is_side := bool(e["side"])
+				var is_added_kan := bool(e["added"])
 
 				var step_len := td if is_side else tw
 				var center_offset := cursor + step_len * 0.5
