@@ -72,6 +72,48 @@ var _seat_bubble_timers: Array[float] = [0.0, 0.0, 0.0, 0.0]
 
 # Dynamic 2D player hand & action overlays (table felt, compass, rivers, melds & opp hands live in _table_3d)
 var _player_hand_layer: Control
+const Motion = preload("res://src/motion/tile_motion.gd")
+const Calls = preload("res://src/motion/call_motion.gd")
+var _indicators: Array[int] = []
+var _tray_aka := false
+var _sound_index := 0
+var motion_rate := 1.0
+var _hand_buttons := {}
+var _slide_pending := false
+
+func _motion_speed() -> float:
+	return motion_rate * (2.38 if Settings.ai_speed_fast else 1.0)
+
+signal motion_landed
+
+func _impact() -> void:
+	motion_landed.emit()
+	_sound_index = (_sound_index + 1) % 5
+	SfxManager.play("clack", [1.0, 0.977, 1.023, 0.991, 1.012][_sound_index])
+	if Settings.discard_shake_enabled:
+		_vfx.trigger_shake(1.5, 0.06)
+
+func _animate_play(seat: int, tid: int, sound: bool) -> void:
+	var start := Vector2.ZERO
+	if seat == _local_seat and _hand_buttons.has(tid):
+		var btn: TextureButton = _hand_buttons[tid]
+		start = _player_hand_layer.position + btn.position + btn.size * 0.5
+		_slide_pending = true
+	_refresh_all()
+	_slide_pending = false
+	var view = _table_3d._active_view
+	if view._landing != null and view._landing_shadow != null:
+		var vs := _logical_to_visual_seat(seat)
+		var last: Dictionary = engine.discards[seat].back()
+		var riichi := bool(last.get("is_riichi_tile", false))
+		var quick := bool(last.get("is_tsumogiri", false)) and not riichi
+		var speed := _motion_speed() * (1.18 if quick else 1.0)
+		Motion.launch(view, view._landing, view._landing_shadow, vs, start, speed, _impact if sound else Callable())
+		if riichi:
+			Calls.stick(view._compass_riichi_sticks[vs], vs, _motion_speed())
+	elif sound:
+		_impact()
+
 var _wait_helper_panel: PanelContainer
 var _wait_helper_box: HBoxContainer
 var _action_bar: GridContainer
@@ -109,6 +151,88 @@ var _brawl_modal_overlay: ColorRect
 
 # Overlays
 var _vfx: VfxOverlay
+const Opening = preload("res://src/motion/opening.gd")
+var _opening: Control
+var _reveal: Control
+
+func _deal_motion() -> void:
+	if _hand_buttons.size() < 13: return
+	if is_instance_valid(_opening): _opening.finish()
+	_opening = Opening.new()
+	add_child(_opening)
+	_opening.begin(self)
+
+func _ordinary_reveal() -> void:
+	if is_instance_valid(_reveal) or _played_outage: return
+	var data := Tide.make_data(engine,seat_chars)
+	if data.is_empty() or data.tier == "yakuman": return
+	_reveal = Outage.new()
+	add_child(_reveal)
+	_reveal.start(_table_3d._active_view,data,seat_chars[data.seat],motion_rate if lab_mode else 1.0,true)
+
+const Tide = preload("res://src/motion/tide_bridge.gd")
+const Outage = preload("res://src/motion/blackout.gd")
+const TidePanel = preload("res://settlement/Result.tscn")
+var _outage: Control
+var _tide: Control
+var _played_outage := false
+var lab_mode := false
+var recording := false
+signal lab_next
+
+func _clear_cinema() -> void:
+	if is_instance_valid(_reveal):
+		_reveal.finish()
+		_reveal = null
+	_played_outage = false
+	if is_instance_valid(_outage):
+		var old := _outage
+		_outage = null
+		old.finish()
+	if is_instance_valid(_tide):
+		_tide.hide()
+		_tide.queue_free()
+		_tide = null
+
+func _start_outage() -> bool:
+	if _played_outage: return true
+	var winner := Tide.hero(engine.last_round_result)
+	if winner.is_empty() or winner.eval.get("limit_key","") not in ["limit_yakuman","limit_double_yakuman"]:
+		return false
+	var d := Tide.make_data(engine,seat_chars)
+	_played_outage = true
+	_outage = Outage.new()
+	_outage.recording = recording
+	add_child(_outage)
+	_outage.start(_table_3d._active_view,d,seat_chars[d.seat],motion_rate if lab_mode else 1.0)
+	_outage.ended.connect(func():
+		if _outage == null: return
+		_outage = null
+		if engine.phase == MatchEngine.Phase.ROUND_OVER:
+			_busy_waiting = false
+			_show_round_result()
+	)
+	return true
+
+func _tide_result(next_btn: Button) -> void:
+	var data := Tide.make_data(engine,seat_chars)
+	if data.is_empty(): return
+	if is_instance_valid(_tide):
+		_tide.hide()
+		_tide.queue_free()
+	_tide = TidePanel.instantiate()
+	_tide.recording = recording
+	_tide.z_index = 190
+	_result_overlay.add_child(_tide)
+	if not _tide.set_result(data):
+		_tide.queue_free()
+		_tide = null
+		return
+	_tide.classic_requested.connect(_tide.hide)
+	_tide.next_requested.connect(func():
+		if not next_btn.disabled: next_btn.pressed.emit()
+	)
+
 var _result_overlay: Control
 var _result_panel: PanelContainer
 var _settings_overlay: SettingsModal
@@ -179,6 +303,7 @@ func _ready() -> void:
 			)
 
 func _exit_tree() -> void:
+	if _played_outage: BgmManager.power_cut(false)
 	_mjai_epoch += 1
 	_mjai_waiting = false
 	if _mjai_bridge != null and is_instance_valid(_mjai_bridge):
@@ -211,6 +336,7 @@ func _seat_display_name(s: int) -> String:
 
 func _on_tile_back_color_changed(_color_id: String) -> void:
 	# Hot-swap all 2D tiles instantaneously (3D tiles update simultaneously via Table3DView)
+	_indicators.clear()
 	_refresh_dora_tray()
 	_refresh_player_hand()
 	_update_wait_helper(_hovered_tile_id)
@@ -255,12 +381,14 @@ func _start_new_match() -> void:
 	_mjai_waiting = false
 	if _mjai_bridge != null:
 		_mjai_bridge.reset_game()
+	_clear_cinema()
 	_result_overlay.visible = false
 	var cfg := GameSession.build_rules_config()
 	engine.start_match(cfg)
 	_update_dynamic_bgm()
 	_refresh_all()
-	_schedule_next_step(0.35)
+	_deal_motion()
+	_schedule_next_step(0.87)
 
 func _build_scene_tree() -> void:
 	_shake_root = Control.new()
@@ -326,6 +454,7 @@ func _build_scene_tree() -> void:
 	_result_overlay = ColorRect.new()
 	_result_overlay.color = Color(0.03, 0.05, 0.10, 0.78)
 	_result_overlay.size = Vector2(960, 540)
+	_clear_cinema()
 	_result_overlay.visible = false
 	add_child(_result_overlay)
 
@@ -552,7 +681,7 @@ func _process(delta: float) -> void:
 			if _seat_bubble_timers[s] <= 0.0:
 				_seat_bubbles[s].visible = false
 
-	if _busy_waiting and not _mjai_waiting and not _result_overlay.visible and not _is_lan_client:
+	if not lab_mode and _busy_waiting and not _mjai_waiting and not _result_overlay.visible and not _is_lan_client:
 		_ai_timer -= delta
 		if _ai_timer <= 0.0:
 			_busy_waiting = false
@@ -784,6 +913,15 @@ func _perform_ai_self_action(seat: int, act: Dictionary) -> void:
 		_:
 			_execute_discard_with_fx(seat, int(act["tile_id"]), bool(act.get("riichi", false)))
 
+func _riichi_portrait(prof: CharacterProfile) -> void:
+	# Keep the middle of the board visible until the stick is on the felt.
+	var speed := _motion_speed()
+	var tw := create_tween().set_speed_scale(speed)
+	tw.tween_interval(0.46)
+	tw.tween_callback(func():
+		_vfx.show_cutin(prof, I18n.t("act_riichi") + "!", prof.get_line("riichi"), 0.52 / speed)
+	)
+
 func _execute_discard_with_fx(seat: int, tile_id: int, declare_riichi: bool) -> void:
 	_riichi_arm_mode = false
 	_chi_picker_panel.visible = false
@@ -800,19 +938,16 @@ func _execute_discard_with_fx(seat: int, tile_id: int, declare_riichi: bool) -> 
 		SfxManager.play_voice(prof, "riichi")
 		_bounce_seat_hud(seat)
 		_show_bubble(seat, prof.get_line("riichi"))
-		_vfx.show_cutin(prof, I18n.t("act_riichi") + "!", prof.get_line("riichi"), 0.90)
+		_riichi_portrait(prof)
 		if _is_lan_host:
 			LanNetwork.broadcast_fx_event({"type": "riichi", "seat": seat})
-		_refresh_all()
+		_animate_play(seat, tile_id, true)
 		_schedule_next_step(1.00)
 	else:
-		SfxManager.play("clack")
 		_update_dynamic_bgm()
-		if Settings.discard_shake_enabled:
-			_vfx.trigger_shake(1.5, 0.06)
 		if _is_lan_host:
-			LanNetwork.broadcast_fx_event({"type": "clack", "seat": seat})
-		_refresh_all()
+			LanNetwork.broadcast_fx_event({"type": "clack", "seat": seat, "snapshot_sound": true})
+		_animate_play(seat, tile_id, true)
 		if engine.phase == MatchEngine.Phase.DUEL_B_GUESS:
 			var atk_prof := seat_chars[seat]
 			SfxManager.play("riichi")
@@ -858,7 +993,9 @@ func _announce_call_fx(seat: int, ctype: String) -> void:
 
 func _announce_win_fx(seat: int, wtype: String) -> void:
 	if _is_lan_host:
-		LanNetwork.broadcast_fx_event({"type": "win", "seat": seat, "win_type": wtype})
+		LanNetwork.broadcast_fx_event({"type": "win", "seat": seat, "win_type": wtype, "outage": Tide.hero(engine.last_round_result).get("eval",{}).get("limit_key","") in ["limit_yakuman","limit_double_yakuman"]})
+	if _start_outage(): return
+	_ordinary_reveal()
 	var rres := engine.last_round_result
 	if str(rres.get("type", "")) == "duel_counter":
 		var cseat := int(rres.get("counter_seat", seat))
@@ -939,6 +1076,7 @@ func _refresh_all() -> void:
 	_sync_table_3d()
 	_refresh_seat_huds()
 	_refresh_player_hand()
+	_slide_pending = false
 	_refresh_action_buttons()
 	if _is_training_mode:
 		_refresh_training_controls()
@@ -956,23 +1094,36 @@ func _refresh_top_bar() -> void:
 
 func _refresh_dora_tray() -> void:
 	_dora_lbl.text = I18n.t("dora_label")
+	var inds := engine.get_dora_indicators()
+	if inds == _indicators and _tray_aka == engine.rules.aka_dora_enabled and _dora_box.get_child_count() == 5:
+		return
+	var reveal := not _indicators.is_empty() and inds.size() == _indicators.size()+1 and inds.slice(0,_indicators.size()) == _indicators
+	_indicators = inds.duplicate()
+	_tray_aka = engine.rules.aka_dora_enabled
 	for c in _dora_box.get_children():
 		_dora_box.remove_child(c)
 		c.queue_free()
 	_dora_tile_entries.clear()
-	var inds := engine.get_dora_indicators()
 	for i in range(5):
+		var slot := Control.new()
+		slot.custom_minimum_size = Vector2(26, 36)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dora_box.add_child(slot)
 		var tr := TextureRect.new()
-		tr.custom_minimum_size = Vector2(26, 36)
+		tr.size = slot.custom_minimum_size
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(tr)
+		tr.texture = TileAtlas.get_hand_tex_by_code("back")
 		if i < inds.size():
-			tr.texture = TileAtlas.get_hand_tex(inds[i], engine.rules.aka_dora_enabled)
+			var face := TileAtlas.get_hand_tex(inds[i], engine.rules.aka_dora_enabled)
+			if reveal and i == inds.size()-1:
+				Calls.flip(tr, face, _motion_speed())
+			else:
+				tr.texture = face
 			_dora_tile_entries.append({"rect": tr, "type": int(inds[i]) >> 2})
-		else:
-			tr.texture = TileAtlas.get_hand_tex_by_code("back")
-		_dora_box.add_child(tr)
 
 func _highlight_dora_tray(tile_type: int) -> void:
 	for entry in _dora_tile_entries:
@@ -1086,6 +1237,12 @@ func _sync_table_3d() -> void:
 		drawn_vs = washizu_drawn_vs
 		drawn_tid_3d = washizu_drawn_tid
 	var last_vs := _logical_to_visual_seat(engine.last_discard_seat) if engine.last_discard_seat >= 0 else -1
+	var view = _table_3d._active_view
+	var old: Dictionary = view._meld_tiles
+	var prev := _table_3d._last_state
+	var river := {}
+	if is_instance_valid(view._landing):
+		river = {"id": prev.get("last_discard_tile_id", -1), "transform": view._landing.transform}
 	_table_3d.sync_from_state({
 		"player_count": pcount,
 		"round_title": round_title,
@@ -1105,6 +1262,9 @@ func _sync_table_3d() -> void:
 		"last_discard_tile_id": engine.last_discard_tile_id,
 		"aka_dora_enabled": engine.rules.aka_dora_enabled,
 	})
+	if prev.get("round_title", "") == round_title and prev.get("honba", -1) == engine.honba and view._meld_tiles.size() > old.size():
+		if Calls.play_melds(view, old, _hand_buttons, _player_hand_layer, river, _motion_speed()):
+			_slide_pending = true
 
 func _refresh_seat_huds() -> void:
 	var pcount := engine.player_count
@@ -1158,9 +1318,13 @@ func _refresh_seat_huds() -> void:
 		_seat_avatars[vs].set_expression(expr)
 
 func _refresh_player_hand() -> void:
-	for c in _player_hand_layer.get_children():
-		_player_hand_layer.remove_child(c)
-		c.queue_free()
+	if is_instance_valid(_opening): _opening.finish()
+	var old_hand := _hand_buttons
+	_hand_buttons = {}
+	if _local_seat < 0 or _local_seat >= engine.hands.size():
+		for old in old_hand.values():
+			old.hide()
+			old.queue_free()
 	if _is_training_mode:
 		_clear_training_analysis_overlays()
 	_training_bookmarks_placed = false
@@ -1238,18 +1402,51 @@ func _refresh_player_hand() -> void:
 			claim_hl_counts[ctt] = int(claim_hl_counts[ctt]) - 1
 			base_y = 2.0
 
-		var btn := TextureButton.new()
+		var btn: TextureButton = old_hand.get(tid)
+		var fresh := btn == null
+		if fresh:
+			btn = TextureButton.new()
+			_player_hand_layer.add_child(btn)
+		else:
+			for sig in [btn.mouse_entered, btn.mouse_exited, btn.pressed]:
+				for link in sig.get_connections():
+					sig.disconnect(link.callable)
+			if btn.has_meta("hover_motion"):
+				var hover: Tween = btn.get_meta("hover_motion")
+				if hover.is_valid():
+					hover.kill()
+			btn.rotation = 0.0
+			_player_hand_layer.move_child(btn, -1)
+		_hand_buttons[tid] = btn
 		btn.texture_normal = TileAtlas.get_hand_tex(tid, engine.rules.aka_dora_enabled)
 		btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if engine.rules.is_washizu():
 			btn.modulate = Color(0.84, 0.98, 1.08) if RulesConfig.is_glass_tile(tid) else Color(1.08, 1.05, 0.98)
 		else:
 			btn.modulate = Color(1.06, 1.055, 1.045)
-		btn.position = Vector2(x, base_y)
+		var target := Vector2(x, base_y)
+		var incoming := fresh and tid == drawn_id and old_hand.size() == display_order.size() - 1 and old_hand.size() > 0
+		if (_slide_pending and not fresh) or incoming:
+			Motion.move_hand(btn, target, _motion_speed(), incoming, idx)
+		elif not btn.has_meta("slot") or btn.get_meta("slot") != target:
+			if btn.has_meta("slide"):
+				var slide: Tween = btn.get_meta("slide")
+				if slide.is_valid():
+					slide.kill()
+			btn.position = target
+			btn.z_index = 0
+		else:
+			btn.position.y = base_y
+		btn.set_meta("slot", target)
 		btn.size = Vector2(44, 62)
 		btn.focus_mode = Control.FOCUS_NONE
 
-		var mat := ShaderMaterial.new()
+		var mat := btn.material as ShaderMaterial
+		if mat == null:
+			mat = ShaderMaterial.new()
+		mat.set_shader_parameter("is_dimmed", false)
+		mat.set_shader_parameter("is_riichi_choice", false)
+		mat.set_shader_parameter("is_hovered", btn.is_hovered())
 		mat.shader = TILE_SHADER
 		var is_dora := (ctt in dora_types) or (engine.rules.aka_dora_enabled and MahjongTile.is_red_five(tid))
 		mat.set_shader_parameter("is_dora", is_dora)
@@ -1290,8 +1487,7 @@ func _refresh_player_hand() -> void:
 			_highlight_dora_tray(cap_tid >> 2)
 			if not cap_click:
 				return
-			var tw := create_tween()
-			tw.tween_property(cap_btn, "position:y", 0.0, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			Motion.hover(cap_btn, 0.0)
 			_update_wait_helper(cap_tid)
 		)
 		btn.mouse_exited.connect(func():
@@ -1306,8 +1502,7 @@ func _refresh_player_hand() -> void:
 				var bm = tile_slots[cap_slot_idx]["bookmark"]
 				if bm != null and is_instance_valid(bm):
 					bm.z_index = 0
-			var tw := create_tween()
-			tw.tween_property(cap_btn, "position:y", cap_by, 0.07)
+			Motion.hover(cap_btn, cap_by)
 			_update_wait_helper(-1)
 		)
 		btn.pressed.connect(func():
@@ -1319,8 +1514,13 @@ func _refresh_player_hand() -> void:
 			_submit_local_self_action({"action": "discard", "tile_id": cap_tid, "riichi": _riichi_arm_mode})
 		)
 
-		_player_hand_layer.add_child(btn)
 		x += 43.0
+
+	for removed in old_hand:
+		if not _hand_buttons.has(removed):
+			var obsolete: TextureButton = old_hand[removed]
+			obsolete.hide()
+			obsolete.queue_free()
 
 	if _is_training_mode and _training_ai_enabled and bool(analysis.get("valid", false)):
 		var akind := str(analysis.get("kind", ""))
@@ -1637,6 +1837,10 @@ func _show_chi_picker(combos: Array) -> void:
 # ==================== ROUND RESULT & MATCH END ====================
 
 func _show_round_result() -> void:
+	if is_instance_valid(_outage): return
+	if not _played_outage and _start_outage(): return
+	if _result_overlay.visible and is_instance_valid(_tide): return
+	if is_instance_valid(_reveal): _reveal.finish()
 	if _mjai_bridge != null and not _is_lan_client:
 		_mjai_bridge.sync_round_end(engine)
 	var res := engine.last_round_result
@@ -1649,7 +1853,7 @@ func _show_round_result() -> void:
 
 	var rtype: String = str(res.get("type", "draw"))
 
-	if (not _is_lan_client) and (not engine.rules.is_brawl()) and (not _round_stats_recorded) and _match_replay_id > 0:
+	if not lab_mode and (not _is_lan_client) and (not engine.rules.is_brawl()) and (not _round_stats_recorded) and _match_replay_id > 0:
 		StatsManager.save_match_replay(_match_replay_id, _build_replay_meta(false, 0), engine.replay_log)
 
 	if rtype == "duel_caught":
@@ -1752,7 +1956,7 @@ func _show_round_result() -> void:
 	elif rtype == "tsumo" or rtype == "ron":
 		if not _round_stats_recorded:
 			_round_stats_recorded = true
-			if not _is_training_mode and not engine.rules.is_brawl():
+			if not lab_mode and not _is_training_mode and not engine.rules.is_brawl():
 				for win_entry in res.get("winners", []):
 					if int(win_entry["seat"]) == 0:
 						StatsManager.record_player_win(win_entry["eval"])
@@ -1761,7 +1965,7 @@ func _show_round_result() -> void:
 		var eval: Dictionary = w["eval"]
 		var prof := seat_chars[wseat]
 
-		if str(eval["limit_key"]) == "limit_yakuman" or str(eval["limit_key"]) == "limit_double_yakuman":
+		if not _played_outage and str(eval["limit_key"]) in ["limit_yakuman","limit_double_yakuman"]:
 			SfxManager.play("yakuman")
 
 		_result_panel.add_theme_stylebox_override("panel", NeonStyle.panel(prof.accent_color, Color("#0e1526", 0.98), 2, 12))
@@ -1999,6 +2203,9 @@ func _show_round_result() -> void:
 
 	var next_btn := NeonStyle.make_button(I18n.t("menu_next_round"), NeonStyle.NEON_AMBER, Vector2(180, 34), 12)
 	next_btn.pressed.connect(func():
+		if lab_mode:
+			lab_next.emit()
+			return
 		SfxManager.play("clack")
 		if _is_lan_client:
 			next_btn.disabled = true
@@ -2009,6 +2216,7 @@ func _show_round_result() -> void:
 	btn_row.add_child(next_btn)
 
 	_result_overlay.visible = true
+	if rtype in ["ron","tsumo"]: _tide_result(next_btn)
 
 func _build_replay_meta(match_finished: bool, my_rank: int = 0) -> Dictionary:
 	var r_chars: Array = []
@@ -2031,6 +2239,7 @@ func _build_replay_meta(match_finished: bool, my_rank: int = 0) -> Dictionary:
 	}
 
 func _show_match_end() -> void:
+	_clear_cinema()
 	if _mjai_bridge != null and not _is_lan_client:
 		_mjai_bridge.end_game(engine)
 	for c in _result_panel.get_children():
@@ -2242,6 +2451,7 @@ func _apply_authoritative_claim(seat: int, claim: Dictionary) -> void:
 	_schedule_next_step(0.25)
 
 func _advance_round_as_authority() -> void:
+	_clear_cinema()
 	_result_overlay.visible = false
 	_round_stats_recorded = false
 	_manual_hand_order.clear()
@@ -2252,7 +2462,8 @@ func _advance_round_as_authority() -> void:
 	if cont:
 		_update_dynamic_bgm()
 		_refresh_all()
-		_schedule_next_step(0.35)
+		_deal_motion()
+		_schedule_next_step(0.87)
 	else:
 		_show_match_end()
 		if _is_lan_host:
@@ -2322,6 +2533,7 @@ func _build_sanitized_snapshot_for_seat(seat: int) -> Dictionary:
 		"scores": engine.scores.duplicate(),
 		"is_riichi": engine.is_riichi.duplicate(),
 		"discards": engine.discards.duplicate(true),
+		"motion_audio": true,
 		"melds": engine.melds.duplicate(true),
 		"kitas": engine.kitas.duplicate(true),
 		"hand_counts": hcounts,
@@ -2358,6 +2570,10 @@ func _build_sanitized_snapshot_for_seat(seat: int) -> Dictionary:
 func _on_net_snapshot_received(snap: Dictionary) -> void:
 	if not _is_lan_client:
 		return
+	var live := _client_snap_received and int(snap.get("round_wind", -1)) == engine.round_wind and int(snap.get("round_index", -1)) == engine.round_index and int(snap.get("honba", -1)) == engine.honba
+	var previous := 0
+	for river in engine.discards:
+		previous += river.size()
 	_client_snap_received = true
 	_client_action_sent = false
 	_riichi_arm_mode = false
@@ -2480,21 +2696,34 @@ func _on_net_snapshot_received(snap: Dictionary) -> void:
 		_client_final_standings.append(st)
 
 	_update_dynamic_bgm()
-	_refresh_all()
+	var total := 0
+	for river in engine.discards:
+		total += river.size()
+	var source := engine.last_discard_seat
+	var tid := engine.last_discard_tile_id
+	if live and total == previous + 1 and source >= 0 and source < pcount and tid >= 0 and not engine.discards[source].is_empty() and int(engine.discards[source].back().get("tile_id", -1)) == tid:
+		_animate_play(source, tid, bool(snap.get("motion_audio", false)))
+	else:
+		_refresh_all()
+	if not live and total == 0 and engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION: _deal_motion()
 	if _try_auto_human_action():
 		return
 
 	if engine.phase == MatchEngine.Phase.ROUND_OVER and not engine.last_round_result.is_empty():
-		_brawl_modal_overlay.visible = false
+		if is_instance_valid(_brawl_modal_overlay):
+			_brawl_modal_overlay.visible = false
 		_show_round_result()
 	elif engine.phase == MatchEngine.Phase.MATCH_OVER:
-		_brawl_modal_overlay.visible = false
+		if is_instance_valid(_brawl_modal_overlay):
+			_brawl_modal_overlay.visible = false
 		_show_match_end()
 	elif engine.phase == MatchEngine.Phase.DUEL_B_GUESS and engine.duel_defender == _local_seat and not _client_action_sent:
+		_clear_cinema()
 		_result_overlay.visible = false
 		_round_stats_recorded = false
 		_open_duel_b_guess_modal()
 	else:
+		_clear_cinema()
 		_result_overlay.visible = false
 		_round_stats_recorded = false
 
@@ -2505,6 +2734,8 @@ func _on_net_fx_event_received(ev: Dictionary) -> void:
 	var s: int = int(ev.get("seat", 0))
 	match etype:
 		"clack":
+			if bool(ev.get("snapshot_sound", false)):
+				return
 			SfxManager.play("clack")
 			if Settings.discard_shake_enabled:
 				_vfx.trigger_shake(1.5, 0.06)
@@ -2515,10 +2746,11 @@ func _on_net_fx_event_received(ev: Dictionary) -> void:
 				SfxManager.play_voice(prof, "riichi")
 				_bounce_seat_hud(s)
 				_show_bubble(s, prof.get_line("riichi"))
-				_vfx.show_cutin(prof, I18n.t("act_riichi") + "!", prof.get_line("riichi"), 0.90)
+				_riichi_portrait(prof)
 		"call":
 			_announce_call_fx(s, str(ev.get("call_type", "pon")))
 		"win":
+			if bool(ev.get("outage",false)): return
 			_announce_win_fx(s, str(ev.get("win_type", "tsumo")))
 		"disconnect_ai":
 			_show_bubble(s, I18n.t("lan_disconnect_ai", {"name": str(ev.get("name", "Player"))}))
@@ -2828,6 +3060,7 @@ func _start_from_pending_bookmark() -> void:
 	_mjai_waiting = false
 	if _mjai_bridge != null:
 		_mjai_bridge.reset_game()
+	_clear_cinema()
 	_result_overlay.visible = false
 	engine.rules = GameSession.build_rules_config()
 	engine.restore_snapshot(snap)
@@ -2959,6 +3192,7 @@ func _undo_training_step() -> void:
 	if _mjai_bridge != null:
 		_mjai_bridge.reset_game()
 	_ai_timer = 0.0
+	_clear_cinema()
 	_result_overlay.visible = false
 	_chi_picker_panel.visible = false
 	_wait_helper_panel.visible = false

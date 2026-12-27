@@ -65,7 +65,7 @@ func _build_all_sounds() -> void:
 		[1567.98, 0.32, 0.42],
 	])
 
-func play(sfx_name: String) -> void:
+func play(sfx_name: String, pitch: float = 1.0, gain_db: float = 0.0) -> void:
 	if not Settings.sound_enabled or Settings.sound_volume <= 0.001:
 		return
 	if not _streams.has(sfx_name):
@@ -74,12 +74,14 @@ func play(sfx_name: String) -> void:
 	for p in _players:
 		if not p.playing:
 			p.stream = _streams[sfx_name]
-			p.volume_db = db
+			p.volume_db = db + gain_db
+			p.pitch_scale = pitch
 			p.play()
 			return
 	if not _players.is_empty():
 		_players[0].stream = _streams[sfx_name]
-		_players[0].volume_db = db
+		_players[0].volume_db = db + gain_db
+		_players[0].pitch_scale = pitch
 		_players[0].play()
 
 func play_voice(profile: CharacterProfile, event_key: String) -> void:
