@@ -140,3 +140,21 @@ func _get_stream(track_id: String) -> AudioStream:
 		(stream as AudioStreamOggVorbis).loop = true
 	_streams[track_id] = stream
 	return stream
+
+# Only the two music players route through this bus. Voice, relay and tiles
+# remain audible. A muted bus cannot be reopened by a pending volume tween.
+var cut_active := false
+const CUT_BUS := &"NeonTableMusic"
+func power_cut(value: bool) -> void:
+	cut_active = value
+	if _is_headless: return
+	var idx := AudioServer.get_bus_index(CUT_BUS)
+	if idx < 0:
+		if not value: return
+		idx = AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(idx,CUT_BUS)
+		AudioServer.set_bus_send(idx,&"Master")
+	_player_a.bus = CUT_BUS
+	_player_b.bus = CUT_BUS
+	AudioServer.set_bus_mute(idx,value)

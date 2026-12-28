@@ -1,0 +1,7 @@
+﻿上午 Motion v0.4 → v0.4.2。关闭 Godot，备份工程，把 assets 和 src 合并到 project.godot 同级，只覆盖同名文件，切勿替换整个目录。macOS 访达请使用合并。若有额外代码改动请先比较六个脚本。首次打开等待音频导入。设置→显示→出牌，默认柔和；MotionLab 按 C 临时对比。Mortis 无关联。
+src/audio/sfx_manager.gd
+src/scenes/table_scene.gd
+src/motion/motion_lab.gd
+src/motion/tile_motion.gd
+src/ui/settings_modal.gd
+src/autoload/settings.gd

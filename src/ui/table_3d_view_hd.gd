@@ -58,6 +58,8 @@ static var _shared_face_last_tsumo_mat_cache: Dictionary = {}
 
 var _river_root: Node3D
 var _meld_root: Node3D
+var _meld_tiles := {}
+var _meld_aka := true
 var _opp_hand_root: Node3D
 var _wall_root: Node3D
 var _hl_collar_root: Node3D
@@ -83,7 +85,10 @@ var _highlightable_tiles: Array[Dictionary] = []
 var _current_hl_type: int = -1
 var _anim_time: float = 0.0
 var _riichi_pulse: bool = false
-var _prev_last_discard_key: String = ""
+var _river_tiles := {}
+var _river_strips := Node3D.new()
+var _landing: MeshInstance3D
+var _landing_shadow: MeshInstance3D
 var _prev_riichi: Array[bool] = [false, false, false, false]
 
 func _ready() -> void:
@@ -126,6 +131,7 @@ func _ready() -> void:
 	_world.add_child(_opp_hand_root)
 	_river_root = Node3D.new()
 	_world.add_child(_river_root)
+	_river_root.add_child(_river_strips)
 	_meld_root = Node3D.new()
 	_world.add_child(_meld_root)
 	_hl_collar_root = Node3D.new()
@@ -999,6 +1005,7 @@ func _build_compass_3d() -> void:
 		var dmi := MeshInstance3D.new(); dmi.mesh = dot_mesh; dmi.material_override = dot_mat
 		smi.add_child(dmi)
 		_world.add_child(smi)
+		smi.set_meta("rest", smi.position)
 		_compass_riichi_sticks.append(smi)
 
 func _add_side_band(st: SurfaceTool, p_hi: Array[Vector2], p_lo: Array[Vector2], y_hi: float, y_lo: float, v_hi: float, v_lo: float) -> void:
@@ -1209,12 +1216,13 @@ func sync_from_state(state: Dictionary) -> void:
 		_compass_active_bars[vs].visible = is_turn
 		var r_on := active_slot and bool(is_riichi[vs])
 		var r_stick := _compass_riichi_sticks[vs]
-		r_stick.visible = r_on
-		if r_on and not _prev_riichi[vs]:
-			var target_y := r_stick.position.y
-			r_stick.position.y = target_y + 0.18
-			var rtw := create_tween()
-			rtw.tween_property(r_stick, "position:y", target_y, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if not r_on and r_stick.has_meta("push"):
+			var push: Tween = r_stick.get_meta("push")
+			push.kill()
+			r_stick.remove_meta("push")
+		if not r_stick.has_meta("push"):
+			r_stick.visible = r_on
+			r_stick.position = r_stick.get_meta("rest")
 		_prev_riichi[vs] = r_on
 		if r_on:
 			any_r = true
@@ -1345,16 +1353,16 @@ func _rebuild_opponent_hands(counts: Array, pcount: int, opp_hands: Array = [], 
 				_spawn_tile_3d(_opp_hand_root, "back", Vector3(4.58, stand_y, start_off + float(i) * step), Vector3(-90.0, -90.0, 0.0), false, false, svec)
 
 func _rebuild_rivers(discards_by_vs: Array, last_vs: int, last_tid: int, aka: bool, pcount: int) -> void:
-	_clear_node3d(_river_root)
+	_clear_node3d(_river_strips)
+	var stale := _river_tiles
+	_river_tiles = {}
+	_landing = null
+	_landing_shadow = null
 	var base_y := TILE_H * 0.5 + 0.005
 	var col_step := TILE_W + 0.002
 	var row_step := TILE_D + 0.002
 	var river_half := col_step * 2.5
 	var riichi_extra := (TILE_D - TILE_W) * 0.5
-
-	var cur_last_key := "%d:%d" % [last_vs, last_tid] if (last_vs >= 0 and last_tid >= 0) else ""
-	var animate_new_discard := (cur_last_key != "" and cur_last_key != _prev_last_discard_key)
-	_prev_last_discard_key = cur_last_key
 
 	for vs in range(4):
 		if (pcount == 3 and vs == 2) or (pcount == 2 and (vs == 1 or vs == 3)):
@@ -1396,8 +1404,23 @@ func _rebuild_rivers(discards_by_vs: Array, last_vs: int, last_tid: int, aka: bo
 					pos = Vector3(-out_dist, base_y, -river_half + along)
 					rot_y = 180.0 if is_r else -90.0
 
-			var mi := _spawn_tile_3d(_river_root, code, pos, Vector3(0.0, rot_y, 0.0), is_last, is_r, Vector3.ONE, is_tsumogiri)
-			if not is_r:
+			# Only invalidate changed slots, including the previous last-tile tint.
+			var key := [vs, tid, row, col, code, is_last, is_r, is_tsumogiri, pos]
+			var holder: Node3D = stale.get(key)
+			if holder == null:
+				holder = Node3D.new()
+				_river_root.add_child(holder)
+				_spawn_tile_3d(holder, code, pos, Vector3(0, rot_y, 0), is_last, is_r or is_last, Vector3.ONE, is_tsumogiri)
+			else:
+				stale.erase(key)
+			_river_tiles[key] = holder
+			var mi := holder.get_child(0) as MeshInstance3D
+			if not mi.has_meta("airborne"):
+				mi.position = pos
+			if is_last:
+				_landing = mi
+				_landing_shadow = holder.get_child(1) as MeshInstance3D
+			if not is_r and not is_last:
 				if not row_runs.has(row):
 					row_runs[row] = [[]]
 				var runs_arr: Array = row_runs[row]
@@ -1406,10 +1429,6 @@ func _rebuild_rivers(discards_by_vs: Array, last_vs: int, last_tid: int, aka: bo
 				if row_runs.has(row):
 					row_runs[row].append([])
 
-			if is_last and animate_new_discard:
-				mi.position.y = base_y + 0.22
-				var dtw := create_tween()
-				dtw.tween_property(mi, "position:y", base_y, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			_highlightable_tiles.append({
 				"mesh": mi,
 				"tile_type": tid >> 2,
@@ -1429,10 +1448,17 @@ func _rebuild_rivers(discards_by_vs: Array, last_vs: int, last_tid: int, aka: bo
 				var p_last: Vector2 = run[run.size() - 1]
 				var mid := (p_first + p_last) * 0.5
 				var span := p_first.distance_to(p_last) + TILE_W * 1.04
-				_spawn_soft_shadow_rect(_river_root, mid, span, TILE_D * 1.04, strip_rot_y)
+				_spawn_soft_shadow_rect(_river_strips, mid, span, TILE_D * 1.04, strip_rot_y)
+
+	for holder in stale.values():
+		holder.visible = false
+		holder.queue_free()
+
 
 func _rebuild_melds(melds_by_vs: Array, aka: bool, pcount: int) -> void:
-	_clear_node3d(_meld_root)
+	_meld_aka = aka
+	var stale := _meld_tiles
+	_meld_tiles = {}
 	var base_y := TILE_H * 0.5 + 0.005
 	var mscale := Vector3(0.90, 0.90, 0.90)
 	var tw := TILE_W * 0.90
@@ -1489,7 +1515,20 @@ func _rebuild_melds(melds_by_vs: Array, aka: bool, pcount: int) -> void:
 						pos = Vector3(x, base_y, z)
 						rot = Vector3(0.0, 180.0 if (is_side or is_added_kan) else -90.0, 180.0 if is_ankan_back else 0.0)
 
-				var mi := _spawn_tile_3d(_meld_root, code, pos, rot, false, true, mscale)
+				var key := [vs, tid, code, pos, rot]
+				var holder: Node3D = stale.get(key)
+				if holder == null:
+					holder = Node3D.new()
+					holder.set_meta("called", is_side)
+					holder.set_meta("back", is_ankan_back)
+					_meld_root.add_child(holder)
+					_spawn_tile_3d(holder, code, pos, rot, false, true, mscale)
+				else:
+					stale.erase(key)
+				_meld_tiles[key] = holder
+				var mi := holder.get_child(0) as MeshInstance3D
+				if not mi.has_meta("airborne"):
+					mi.position = pos
 				if not is_ankan_back:
 					_highlightable_tiles.append({
 						"mesh": mi,
@@ -1502,12 +1541,16 @@ func _rebuild_melds(melds_by_vs: Array, aka: bool, pcount: int) -> void:
 					})
 			cursor += 0.16
 
+	for holder in stale.values():
+		holder.visible = false
+		holder.queue_free()
+
 func highlight_tile_type(tile_type: int) -> void:
 	_current_hl_type = tile_type
 	_clear_node3d(_hl_collar_root)
 	for entry in _highlightable_tiles:
 		var mi: MeshInstance3D = entry["mesh"]
-		if not is_instance_valid(mi):
+		if not is_instance_valid(mi) or mi.has_meta("airborne"):
 			continue
 		var matched: bool = (tile_type >= 0 and int(entry["tile_type"]) == tile_type)
 		mi.position.y = float(entry["base_y"]) + (0.045 if matched else 0.0)
