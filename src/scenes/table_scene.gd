@@ -89,7 +89,7 @@ signal motion_landed
 func _impact() -> void:
 	motion_landed.emit()
 	_sound_index = (_sound_index + 1) % 5
-	SfxManager.play("clack", [1.0, 0.977, 1.023, 0.991, 1.012][_sound_index])
+	SfxManager.play("snap" if Settings.crisp_discard else "clack", [1.0, 0.977, 1.023, 0.991, 1.012][_sound_index])
 	if Settings.discard_shake_enabled:
 		_vfx.trigger_shake(1.5, 0.06)
 
@@ -302,7 +302,11 @@ func _ready() -> void:
 					_broadcast_lan_snapshots()
 			)
 
+var _voice_draw_seat := -1
+var _voice_draw_cycle := 0
+
 func _exit_tree() -> void:
+	SfxManager.clear_pending_voices()
 	if _played_outage: BgmManager.power_cut(false)
 	_mjai_epoch += 1
 	_mjai_waiting = false
@@ -385,6 +389,8 @@ func _start_new_match() -> void:
 	_result_overlay.visible = false
 	var cfg := GameSession.build_rules_config()
 	engine.start_match(cfg)
+	if not lab_mode and _local_seat >= 0 and _local_seat < seat_chars.size():
+		SfxManager.play_voice(seat_chars[_local_seat], "start")
 	_update_dynamic_bgm()
 	_refresh_all()
 	_deal_motion()
@@ -1238,7 +1244,8 @@ func _sync_table_3d() -> void:
 		drawn_tid_3d = washizu_drawn_tid
 	var last_vs := _logical_to_visual_seat(engine.last_discard_seat) if engine.last_discard_seat >= 0 else -1
 	var view = _table_3d._active_view
-	var old: Dictionary = view._meld_tiles
+	# Rebuild erases reused keys from its old dictionary. Keep a separate key snapshot.
+	var old: Dictionary = view._meld_tiles.duplicate()
 	var prev := _table_3d._last_state
 	var river := {}
 	if is_instance_valid(view._landing):
@@ -2217,6 +2224,29 @@ func _show_round_result() -> void:
 
 	_result_overlay.visible = true
 	if rtype in ["ron","tsumo"]: _tide_result(next_btn)
+	_play_table_reactions(res, mini(engine.player_count,seat_chars.size()))
+
+func _play_table_reactions(res: Dictionary, count: int) -> void:
+	if count < 1: return
+	var kind := str(res.get("type",""))
+	if kind == "draw" and res.get("draw_reason_key","res_draw") == "res_draw":
+		if _voice_draw_seat < 0: _voice_draw_seat = maxi(_local_seat,0)
+		_voice_draw_seat = (_voice_draw_seat + 1) % count
+		var flags: Array = res.get("tenpai",[])
+		var cue := "draw"
+		if _voice_draw_seat < flags.size() and _voice_draw_cycle % 2 == 1:
+			cue = "tenpai" if flags[_voice_draw_seat] else "noten"
+		if _voice_draw_seat == maxi(_local_seat,0): _voice_draw_cycle += 1
+		SfxManager.play_voice(seat_chars[_voice_draw_seat],cue)
+	elif kind in ["ron","tsumo"] and not res.get("winners",[]).is_empty():
+		var hero: Dictionary = res["winners"][0]
+		var winner := int(hero.get("seat",-1))
+		var tier := str(hero.get("eval",{}).get("limit_key",""))
+		if winner >= 0 and winner < count and not tier.is_empty():
+			SfxManager.play_voice(seat_chars[winner],"yakuman" if tier in ["limit_yakuman","limit_double_yakuman"] else "big")
+		var loser := int(res.get("loser_seat",-1))
+		if kind == "ron" and loser >= 0 and loser < count and loser != winner:
+			SfxManager.play_voice(seat_chars[loser],"deal_in")
 
 func _build_replay_meta(match_finished: bool, my_rank: int = 0) -> Dictionary:
 	var r_chars: Array = []
@@ -2254,6 +2284,9 @@ func _show_match_end() -> void:
 			if int(standings[idx]["seat"]) == _local_seat:
 				my_rank = idx + 1
 				break
+		if standings.size() >= 2:
+			SfxManager.play_voice(seat_chars[int(standings[0]["seat"])],"first")
+			SfxManager.play_voice(seat_chars[int(standings[-1]["seat"])],"last")
 		if not _is_lan_client and not engine.rules.is_brawl():
 			var r_meta := _build_replay_meta(true, my_rank)
 			if _is_training_mode:
@@ -2736,7 +2769,7 @@ func _on_net_fx_event_received(ev: Dictionary) -> void:
 		"clack":
 			if bool(ev.get("snapshot_sound", false)):
 				return
-			SfxManager.play("clack")
+			SfxManager.play("snap" if Settings.crisp_discard else "clack")
 			if Settings.discard_shake_enabled:
 				_vfx.trigger_shake(1.5, 0.06)
 		"riichi":

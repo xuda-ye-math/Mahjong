@@ -17,6 +17,7 @@ var impacts := 0
 var frozen := false
 
 func _ready() -> void:
+	if "--crisp" in OS.get_cmdline_user_args(): Settings.crisp_discard = true
 	auto_test = "--verify" in OS.get_cmdline_user_args()
 	Settings.ai_speed_fast = false
 	GameSession.is_lan_match = false
@@ -74,6 +75,8 @@ func _input(event: InputEvent) -> void:
 			chosen = event.keycode - KEY_1
 		KEY_0:
 			chosen = -1
+		KEY_C:
+			Settings.crisp_discard = not Settings.crisp_discard
 		KEY_SPACE:
 			slow = not slow
 		KEY_TAB:
@@ -87,7 +90,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _display() -> void:
-	label.text = "MOTION   /   %s    ·    %s    ·    %s       SPACE  速度     TAB  桌面     P  暂停     ESC  退出" % [table._table_3d.get_active_style().to_upper(), case_name if case_name != "" else ("摸切" if index % 3 == 2 else "手切"), "暂停" if frozen else ("0.25×" if slow else "1×")]
+	label.text = "C 手感·%s   /   %s    ·    %s    ·    %s       SPACE  速度     TAB  桌面     P  暂停     ESC  退出" % ["利落" if Settings.crisp_discard else "柔和",table._table_3d.get_active_style().to_upper(), case_name if case_name != "" else ("摸切" if index % 3 == 2 else "手切"), "暂停" if frozen else ("0.25×" if slow else "1×")]
 
 func check(ok: bool, msg: String) -> void:
 	if not ok:

@@ -6,6 +6,7 @@ const SLIDE := 0.148
 const HOLD := 0.044
 
 static func move_hand(btn: TextureButton, target: Vector2, rate: float, drawn: bool, slot: int = 0) -> void:
+	if Settings.crisp_discard and not drawn: rate *= 1.30
 	var old: Tween = btn.get_meta("slide", null) if btn.has_meta("slide") else null
 	if old != null and old.is_valid():
 		old.kill()
@@ -45,6 +46,7 @@ static func hover(btn: TextureButton, y: float) -> void:
 	tw.tween_property(btn, "position:y", y, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 static func launch(view, mi: MeshInstance3D, shadow: MeshInstance3D, seat: int, origin: Vector2, rate: float, impact: Callable) -> void:
+	var crisp := Settings.crisp_discard
 	var end := mi.position
 	var final_rot := mi.quaternion
 	var start: Vector3
@@ -74,14 +76,17 @@ static func launch(view, mi: MeshInstance3D, shadow: MeshInstance3D, seat: int, 
 		var k := 1.0 - pow(1.0 - minf(u, 1.0), 1.65)
 		var drop := clampf((t - 0.82) / 0.18, 0.0, 1.0)
 		var height := (0.62 if seat == 0 else 0.82) * sin(PI * k) + 0.16 * (k - drop * drop)
+		if crisp:
+			k = 1.0 - pow(1.0-t,1.32)
+			height = (0.39 if seat == 0 else 0.51)*sin(PI*k) + 0.13*(t-pow(t,6.0))
 		mi.position = start.lerp(end, k) + Vector3.UP * height
-		mi.quaternion = initial.slerp(final_rot, smoothstep(0.0, 0.93, t))
+		mi.quaternion = initial.slerp(final_rot, smoothstep(0.0, 0.80 if crisp else 0.93, t))
 		mi.scale = Vector3.ONE * lerpf(initial_scale, 1.0, k)
 		shadow.visible = k > 0.45
 		shadow.position = shadow_end + Vector3(mi.position.x - end.x, 0, mi.position.z - end.z)
 		shadow.scale = footprint * lerpf(0.52, 1.0, smoothstep(0.55, 1.0, t))
 	step.call(0.0)
-	tw.tween_method(step, 0.0, 1.0, IMPACT)
+	tw.tween_method(step, 0.0, 1.0, 0.148 if crisp else IMPACT)
 	tw.tween_callback(func():
 		mi.position = end
 		mi.quaternion = final_rot
@@ -90,8 +95,8 @@ static func launch(view, mi: MeshInstance3D, shadow: MeshInstance3D, seat: int, 
 			impact.call()
 	)
 	tw.tween_method(func(t: float):
-		mi.position.y = end.y + 0.013 * sin(PI * t)
-	, 0.0, 1.0, SETTLE)
+		mi.position.y = end.y + (0.003 if crisp else 0.013) * sin(PI * t)
+	, 0.0, 1.0, 0.016 if crisp else SETTLE)
 	tw.tween_callback(func():
 		mi.remove_meta("airborne")
 		mi.position = end

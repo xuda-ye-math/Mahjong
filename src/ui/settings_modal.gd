@@ -35,6 +35,7 @@ var _lang_buttons: Dictionary = {}
 var _display_sec_lbl: Label
 var _win_btn: Button
 var _fs_btn: Button
+var _feel_btn: Button
 var _shake_btn: Button
 var _fps_lbl: Label
 var _fps_buttons: Dictionary = {}
@@ -301,6 +302,16 @@ func _build_page_display(host: Control) -> void:
 		settings_updated.emit()
 	)
 	disp_row.add_child(_shake_btn)
+	_feel_btn = NeonStyle.make_button("",NeonStyle.NEON_AMBER,Vector2(0,26),12)
+	_feel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_feel_btn.pressed.connect(func():
+		Settings.crisp_discard = not Settings.crisp_discard
+		Settings.save_settings()
+		SfxManager.play("snap" if Settings.crisp_discard else "clack")
+		refresh()
+		settings_updated.emit()
+	)
+	disp_row.add_child(_feel_btn)
 
 	_fps_lbl = Label.new()
 	NeonStyle.apply_label(_fps_lbl, 12, NeonStyle.NEON_CYAN)
@@ -843,6 +854,9 @@ func refresh() -> void:
 	_fs_btn.text = I18n.t("res_fullscreen")
 	NeonStyle.apply_button_style(_win_btn, NeonStyle.NEON_CYAN if not Settings.fullscreen else Color("#3a4966"), 12)
 	NeonStyle.apply_button_style(_fs_btn, NeonStyle.NEON_CYAN if Settings.fullscreen else Color("#3a4966"), 12)
+	var feel_names: Array = {"en":["Soft","Crisp"],"ja":["打牌・柔","打牌・鋭"],"zh_TW":["出牌：柔和","出牌：俐落"]}.get(I18n.current_locale,["出牌：柔和","出牌：利落"])
+	_feel_btn.text = feel_names[int(Settings.crisp_discard)]
+	NeonStyle.apply_button_style(_feel_btn,NeonStyle.NEON_AMBER if Settings.crisp_discard else NeonStyle.NEON_CYAN,12)
 	_shake_btn.text = "%s: %s" % [I18n.t("opt_shake"), "ON" if Settings.discard_shake_enabled else "OFF"]
 	NeonStyle.apply_button_style(_shake_btn, NeonStyle.NEON_GREEN if Settings.discard_shake_enabled else Color("#3a4966"), 12)
 

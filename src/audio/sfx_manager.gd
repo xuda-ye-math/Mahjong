@@ -16,6 +16,7 @@ func _ready() -> void:
 		add_child(p)
 		_players.append(p)
 	_voice_player = AudioStreamPlayer.new()
+	_voice_player.finished.connect(_advance_voice)
 	_voice_player.volume_db = 2.0
 	add_child(_voice_player)
 	_build_all_sounds()
@@ -24,6 +25,7 @@ func _ready() -> void:
 func _on_settings_changed() -> void:
 	if _voice_player != null:
 		if not Settings.voice_enabled or Settings.voice_volume <= 0.001:
+			_voice_queue.clear()
 			_voice_player.stop()
 		else:
 			_voice_player.volume_db = clampf(2.0 + linear_to_db(Settings.voice_volume), -48.0, 6.0)
@@ -38,6 +40,7 @@ func _exit_tree() -> void:
 	_streams.clear()
 
 func _build_all_sounds() -> void:
+	_streams["snap"] = _hard_contact()
 	_streams["clack"] = _make_tile_clack(0.065, 920.0, 2200.0)
 	_streams["draw"] = _make_tile_clack(0.045, 620.0, 1400.0)
 	_streams["hover"] = _make_tone_seq([[880.0, 0.025, 0.14]])
@@ -89,11 +92,27 @@ func play_voice(profile: CharacterProfile, event_key: String) -> void:
 		return
 	if not Settings.voice_enabled or Settings.voice_volume <= 0.001:
 		return
-	var stream := profile.get_voice(event_key)
+	var stream := _bank_voice(profile, event_key)
+	if stream == null and event_key != "kita":
+		stream = profile.get_voice(event_key)
 	if stream == null:
 		return
-	BgmManager.duck_briefly(1.3)
-	_voice_player.stop()
+	_voice_queue.append(stream)
+	if not _voice_player.playing:
+		_advance_voice()
+
+var _voice_queue: Array[AudioStream] = []
+
+func clear_pending_voices() -> void:
+	_voice_queue.clear()
+
+func _advance_voice() -> void:
+	if _voice_player == null or _voice_player.playing or _voice_queue.is_empty(): return
+	if not Settings.voice_enabled or Settings.voice_volume <= 0.001:
+		clear_pending_voices()
+		return
+	var stream: AudioStream = _voice_queue.pop_front()
+	BgmManager.duck_briefly(stream.get_length()+0.12)
 	_voice_player.stream = stream
 	_voice_player.volume_db = clampf(2.0 + linear_to_db(Settings.voice_volume), -48.0, 6.0)
 	_voice_player.play()
@@ -149,3 +168,1733 @@ func _wrap_wav(pcm16: PackedByteArray) -> AudioStreamWAV:
 	wav.stereo = false
 	wav.data = pcm16
 	return wav
+
+const VOICE_BANK = {
+ "ayane": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "homura": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "kitkallos": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav",
+   "draw_02.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "mikan": {
+  "big": [
+   "big_01.wav",
+   "big_02.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav",
+   "deal_in_03.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav",
+   "first_02.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav",
+   "last_02.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav",
+   "pon_05.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav",
+   "riichi_04.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav",
+   "ron_04.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav",
+   "tsumo_04.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "rio": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "ritsuki": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "seraphina": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "shione": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "anon": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav",
+   "last_02.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "arcueid": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav",
+   "first_02.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "eris": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav",
+   "last_02.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "eris/sword_king": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "mutsumi": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav",
+   "draw_02.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav",
+   "ron_04.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "mutsumi/collab": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "mutsumi/stage": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "neco_arc": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav",
+   "kita_04.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "nyamu/amoris": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "nyamu": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "nyamu/nekomata": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "rana": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav",
+   "first_02.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav",
+   "pon_05.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "roxy": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav",
+   "deal_in_03.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav",
+   "riichi_04.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "roxy/casual": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "sakiko": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav",
+   "first_02.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav",
+   "riichi_04.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "sakiko/demon": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "sakiko/oblivionis": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "soyo": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav",
+   "deal_in_02.wav",
+   "deal_in_03.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "sylphy": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav",
+   "first_02.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "sylphy/fitz": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "taki": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav",
+   "kan_03.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav",
+   "pon_05.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav",
+   "start_02.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "tomori": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav",
+   "draw_02.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav",
+   "riichi_03.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav",
+   "start_02.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "uika": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav",
+   "draw_02.wav"
+  ],
+  "first": [
+   "first_01.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav",
+   "tsumo_03.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "uika/collab": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "uika/stage": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "umiri": {
+  "big": [
+   "big_01.wav"
+  ],
+  "chi": [
+   "chi_01.wav",
+   "chi_02.wav",
+   "chi_03.wav"
+  ],
+  "deal_in": [
+   "deal_in_01.wav"
+  ],
+  "draw": [
+   "draw_01.wav"
+  ],
+  "first": [
+   "first_01.wav",
+   "first_02.wav"
+  ],
+  "kan": [
+   "kan_01.wav",
+   "kan_02.wav"
+  ],
+  "kita": [
+   "kita_01.wav",
+   "kita_02.wav",
+   "kita_03.wav"
+  ],
+  "last": [
+   "last_01.wav"
+  ],
+  "noten": [
+   "noten_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav",
+   "pon_02.wav",
+   "pon_03.wav",
+   "pon_04.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav",
+   "riichi_02.wav"
+  ],
+  "ron": [
+   "ron_01.wav",
+   "ron_02.wav",
+   "ron_03.wav",
+   "ron_04.wav"
+  ],
+  "start": [
+   "start_01.wav"
+  ],
+  "tenpai": [
+   "tenpai_01.wav"
+  ],
+  "tsumo": [
+   "tsumo_01.wav",
+   "tsumo_02.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "umiri/collab": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ },
+ "umiri/stage": {
+  "kita": [
+   "kita_01.wav"
+  ],
+  "pon": [
+   "pon_01.wav"
+  ],
+  "riichi": [
+   "riichi_01.wav"
+  ],
+  "yakuman": [
+   "yakuman_01.wav"
+  ]
+ }
+}
+var _since_long := {}
+var _previous_clip := {}
+var _voice_rng := RandomNumberGenerator.new()
+
+func _bank_voice(profile: CharacterProfile, event: String) -> AudioStream:
+	var base := profile.id
+	if base == "arcueid" and profile.active_skin_id == "neco_arc":
+		base = "neco_arc"
+	var options: Array[String] = []
+	for folder in [base, base + "/" + profile.active_skin_id]:
+		for clip in VOICE_BANK.get(folder, {}).get(event, []):
+			options.append("res://assets/neon_voice/" + folder + "/" + clip)
+	if options.is_empty(): return null
+	var key := base + ":" + profile.active_skin_id + ":" + event
+	var lengths := {}
+	var longs: Array[String] = []
+	var longest := ""
+	for path in options:
+		if not ResourceLoader.exists(path): continue
+		var audio := load(path) as AudioStream
+		if audio == null: continue
+		lengths[path] = audio
+		if longest.is_empty() or audio.get_length() > lengths[longest].get_length(): longest = path
+		if audio.get_length() >= 2.0: longs.append(path)
+	if longest.is_empty(): return null
+	var pool: Array = lengths.keys()
+	var previous: String = _previous_clip.get(key,"")
+	if pool.size() > 1:
+		pool.erase(previous)
+		longs.erase(previous)
+	var picked: String
+	if previous.is_empty() and longs.is_empty():
+		picked = longest
+	elif not longs.is_empty() and (int(_since_long.get(key,2)) >= 2 or _voice_rng.randf() < 0.65):
+		picked = longs[_voice_rng.randi_range(0,longs.size()-1)]
+	else:
+		picked = pool[_voice_rng.randi_range(0,pool.size()-1)]
+	_previous_clip[key] = picked
+	_since_long[key] = 0 if lengths[picked].get_length() >= 2.0 else int(_since_long.get(key,0))+1
+	return lengths[picked]
+
+func _hard_contact() -> AudioStreamWAV:
+	var pcm := PackedByteArray()
+	pcm.resize(2 * int(SAMPLE_RATE * 0.052))
+	var noise := RandomNumberGenerator.new()
+	noise.seed = 207
+	for i in range(pcm.size() >> 1):
+		var t := float(i) / SAMPLE_RATE
+		var attack := noise.randf_range(-0.48,0.48) * exp(-720.0*t)
+		var body := 0.35*sin(TAU*510*t)*exp(-100*t)
+		var click := (0.31*sin(TAU*1820*t)+0.22*sin(TAU*3270*t))*exp(-208*t)
+		var after := maxf(0.0,t-0.006)
+		var hit := attack+body+click+0.14*sin(TAU*1190*after)*exp(-240*after)
+		pcm.encode_s16(i*2,int(clampf(hit,-0.96,0.96)*32767))
+	return _wrap_wav(pcm)

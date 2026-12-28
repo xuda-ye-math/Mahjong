@@ -25,6 +25,7 @@ var voice_enabled: bool = true
 var sound_volume: float = 1.0
 var bgm_volume: float = 1.0
 var voice_volume: float = 1.0
+var crisp_discard := false
 var discard_shake_enabled: bool = false
 var ai_speed_fast: bool = false
 var auto_sort_enabled: bool = true
@@ -86,6 +87,7 @@ func load_settings() -> void:
 	sound_volume = clampf(float(cfg.get_value("audio", "sound_volume", 1.0)), 0.0, 1.0)
 	bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 1.0)), 0.0, 1.0)
 	voice_volume = clampf(float(cfg.get_value("audio", "voice_volume", 1.0)), 0.0, 1.0)
+	crisp_discard = bool(cfg.get_value("gameplay","crisp_discard",false))
 	discard_shake_enabled = bool(cfg.get_value("gameplay", "discard_shake_enabled", false))
 	ai_speed_fast = bool(cfg.get_value("gameplay", "ai_speed_fast", false))
 	auto_sort_enabled = bool(cfg.get_value("gameplay", "auto_sort_enabled", true))
@@ -133,6 +135,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "sound_volume", sound_volume)
 	cfg.set_value("audio", "bgm_volume", bgm_volume)
 	cfg.set_value("audio", "voice_volume", voice_volume)
+	cfg.set_value("gameplay","crisp_discard",crisp_discard)
 	cfg.set_value("gameplay", "discard_shake_enabled", discard_shake_enabled)
 	cfg.set_value("gameplay", "ai_speed_fast", ai_speed_fast)
 	cfg.set_value("gameplay", "auto_sort_enabled", auto_sort_enabled)
