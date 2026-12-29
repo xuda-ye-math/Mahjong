@@ -3,10 +3,13 @@ extends "res://src/ui/art_lab.gd"
 var glass: ShaderMaterial
 var sky_mat: ShaderMaterial
 var reflection: SubViewport
-var age := 5.0
+const RIPPLE_LIMIT := 32
+const RIPPLE_LIFE := 1.95
+var ripples:=PackedVector4Array()
+var ripple_count:=0
 var elapsed := 0.0
 var petals: Array[MeshInstance3D] = []
-var splash := Vector2.ZERO
+
 
 var standalone:=false
 var moon:=false
@@ -133,7 +136,9 @@ func update_view():
 	previous_material=surface.material_override
 	surface.material_override=glass
 	reset_petals(v)
-	age=5.
+	ripples.resize(RIPPLE_LIMIT)
+	ripple_count=0
+	glass.set_shader_parameter("ripple_count",0)
 
 func strike(tid:int=-1):
 	if not moon:
@@ -150,18 +155,36 @@ func strike(tid:int=-1):
 	sample.touched.connect(on_touch)
 
 func on_touch(point:Vector3):
-	splash=Vector2(point.x,point.z)
-	age=0.
+	add_ripple(point)
 	if not muted and Settings.sound_enabled and Settings.sound_volume>.001:
 		sample.voice.volume_db=linear_to_db(Settings.sound_volume)
 		sample.voice.play()
-	glass.set_shader_parameter("hit",Vector2(point.x,point.z))
+
+func add_ripple(point:Vector3):
+	if ripple_count>=RIPPLE_LIMIT: return
+	ripples[ripple_count]=Vector4(point.x,point.z,0.,0.)
+	ripple_count+=1
+	advance_ripples(0.)
+
+func advance_ripples(dt:float):
+	if ripple_count==0: return
+	var kept:=0
+	for i in ripple_count:
+		var pulse:=ripples[i]
+		pulse.z+=dt
+		if pulse.z>=RIPPLE_LIFE: continue
+		pulse.w=smoothstep(0.,.09,pulse.z)*(1.-smoothstep(.2,RIPPLE_LIFE,pulse.z))
+		ripples[kept]=pulse
+		kept+=1
+	ripple_count=kept
+	glass.set_shader_parameter("ripples",ripples)
+	glass.set_shader_parameter("ripple_count",kept)
+
 
 func _process(delta):
 	if glass==null: return
 	if moving: elapsed+=delta
-	age+=delta
-	glass.set_shader_parameter("age",age)
+	advance_ripples(delta)
 	glass.set_shader_parameter("clock",elapsed)
 	sky_mat.set_shader_parameter("clock",elapsed)
 	update_petals()
@@ -173,7 +196,7 @@ func check_moon():
 		strike()
 		assert(sample.voice.stream!=null)
 		for j in 25: await get_tree().process_frame
-		assert(age<4.)
+		assert(ripple_count>0)
 		var count=0
 		for node in board._active_view._world.find_children("*","MeshInstance3D",true,false):
 			if node.get_layer_mask_value(18): count+=1
@@ -220,10 +243,17 @@ func update_petals():
 		pos+=Vector2(f*(.78+.52*sin(t*2.4+phase)), -1.25*f)
 		var afloat:=maxf(0.,drift)
 		pos+=Vector2(.24*sin(afloat*.54+phase),afloat*.21+.17*sin(afloat*.86+phase))
-		var delta:=pos-splash
-		var wave:=delta.length()-age*3.75
-		var lift:=exp(-wave*wave*4.)*sin(wave*14.)*(1.-smoothstep(.25,1.9,age))*(1.-smoothstep(0.,.1,f))
-		pos+=delta.normalized()*.052*lift
+		var lift:=0.
+		var push:=Vector2.ZERO
+		for j in ripple_count:
+			var pulse:=ripples[j]
+			var delta:=pos-Vector2(pulse.x,pulse.y)
+			var wave:=delta.length()-pulse.z*3.75
+			var h:=exp(-wave*wave*4.)*sin(wave*14.)*pulse.w*(1.-smoothstep(0.,.1,f))
+			lift+=h
+			push+=delta.normalized()*h
+		lift=clampf(lift,-1.4,1.4)
+		pos+=push.limit_length(1.4)*.052
 		leaf.position=Vector3(pos.x,.015+3.8*f+.008*lift,pos.y+.15*sinking)
 		leaf.rotation=Vector3(f*sin(t*3.+phase)*1.15+.12*lift,phase+.35*t+.42*sin(t*.71+phase),f*cos(t*2.1)*.86+sinking*.8)
 		leaf.scale=Vector3.ONE*(.85+.36*seed)*(1.-.46*sinking)

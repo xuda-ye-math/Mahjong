@@ -24,9 +24,7 @@ func land(point:Vector3):
 	var slot:=sequence%3
 	sequence+=1
 	if moon:
-		splash=Vector2(point.x,point.z)
-		age=0.
-		glass.set_shader_parameter("hit",splash)
+		add_ripple(point)
 		if not Settings.sound_enabled or Settings.sound_volume<=.001: return
 		var sound:=AudioStreamPlayer.new()
 		add_child(sound)

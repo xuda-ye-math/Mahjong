@@ -5,17 +5,26 @@ uniform sampler2D sky:source_color,filter_linear,repeat_disable;
 uniform sampler2D tiles:filter_linear,repeat_disable;
 uniform bool pixel;
 uniform float clock;
-uniform float age=5.;
-uniform vec2 hit;
+uniform int ripple_count=0;
+uniform vec4 ripples[32];
 varying vec2 pos;
 void vertex(){pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;}
 void fragment(){
  vec2 p=pixel?floor(pos*36.)/36.:pos;
- vec2 d=p-hit;
- float r=length(d);
- float phase=r-3.75*age;
- float swell=exp(-phase*phase*3.8)*sin(phase*14.)*smoothstep(0.,.09,age)*(1.-smoothstep(.2,1.95,age));
- vec2 offset=d/max(r,.01)*swell;
+ float swell=0.;
+ vec2 offset=vec2(0.);
+ for(int i=0;i<ripple_count;i++){
+  vec4 pulse=ripples[i];
+  vec2 d=p-pulse.xy;
+  float r=length(d);
+  float phase=r-3.75*pulse.z;
+  if(abs(phase)>1.65) continue;
+  float h=exp(-phase*phase*3.8)*sin(phase*14.)*pulse.w;
+  offset+=d/max(r,.01)*h;
+  swell+=h;
+ }
+ offset/=max(1.,length(offset)/1.4);
+ swell=clamp(swell,-1.4,1.4);
  vec2 q=p+.095*offset;
  float edge=max(abs(q.x),abs(q.y));
  vec3 ink=mix(vec3(.036,.071,.123),vec3(.064,.176,.209),smoothstep(-4.,4.8,q.y));
