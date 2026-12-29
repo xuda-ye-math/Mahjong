@@ -1,0 +1,11 @@
+音声合成: VOICEVOX
+VOICEVOX:九州そら / VOICEVOX:冥鳴ひまり / VOICEVOX:四国めたん / VOICEVOX:春歌ナナ / VOICEVOX:中部つるぎ / VOICEVOX:夜語トバリ / VOICEVOX Nemo
+
+角色配音对应:
+ayane     — VOICEVOX:九州そら (ツンツン)
+shione    — VOICEVOX:冥鳴ひまり (ノーマル)
+seraphina — VOICEVOX:四国めたん (あまあま)
+ritsuki   — VOICEVOX Nemo (女声6)
+mikan     — VOICEVOX:春歌ナナ (ノーマル)
+homura    — VOICEVOX:中部つるぎ (ノーマル)
+rio       — VOICEVOX:夜語トバリ (呆れ)

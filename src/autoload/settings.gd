@@ -5,6 +5,9 @@ extends Node
 
 signal settings_changed
 signal tile_back_color_changed(color_id: String)
+signal table_theme_changed
+const TABLE_THEMES := ["classic","vinyl","ginkgo","tsukimi","snow","pond","sakura","noel","festival","mirror"]
+var table_theme := "classic"
 signal table_style_changed(style_id: String)
 signal color_contrast_changed(value: float)
 
@@ -99,6 +102,8 @@ func load_settings() -> void:
 	training_show_wall = bool(cfg.get_value("training", "show_wall", false))
 	var raw_tc := str(cfg.get_value("visual", "tile_back_color", "green"))
 	tile_back_color = raw_tc if raw_tc in TILE_BACK_COLORS else "green"
+	var chosen := str(cfg.get_value("visual","table_theme","classic"))
+	table_theme = chosen if chosen in TABLE_THEMES else "classic"
 	var raw_ts := str(cfg.get_value("visual", "table_style", "pixel"))
 	table_style = raw_ts if raw_ts in TABLE_STYLES else "pixel"
 	color_contrast = clampf(float(cfg.get_value("visual", "color_contrast", 1.0)), 0.0, 1.0)
@@ -146,6 +151,7 @@ func save_settings() -> void:
 	cfg.set_value("training", "reveal_hands", training_reveal_hands)
 	cfg.set_value("training", "show_wall", training_show_wall)
 	cfg.set_value("visual", "tile_back_color", tile_back_color)
+	cfg.set_value("visual","table_theme",table_theme)
 	cfg.set_value("visual", "table_style", table_style)
 	cfg.set_value("visual", "color_contrast", color_contrast)
 
@@ -231,6 +237,12 @@ func set_tile_back_color(color_id: String) -> void:
 	tile_back_color = color_id
 	save_settings()
 	tile_back_color_changed.emit(tile_back_color)
+
+func set_table_theme(id: String) -> void:
+	if id not in TABLE_THEMES or id == table_theme: return
+	table_theme=id
+	save_settings()
+	table_theme_changed.emit()
 
 func set_table_style(style_id: String) -> void:
 	if style_id not in TABLE_STYLES:

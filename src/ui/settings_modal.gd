@@ -41,6 +41,7 @@ var _fps_lbl: Label
 var _fps_buttons: Dictionary = {}
 var _style_lbl: Label
 var _table_style_buttons: Dictionary = {}
+var _theme_picker := OptionButton.new()
 var _style_desc_lbl: Label
 var _tile_color_lbl: Label
 var _tc_ctrl: Dictionary = {}
@@ -355,6 +356,15 @@ func _build_page_display(host: Control) -> void:
 		style_row.add_child(b)
 		_table_style_buttons[sid] = b
 
+	_theme_picker.custom_minimum_size=Vector2(184,26)
+	_theme_picker.fit_to_longest_item=false
+	_theme_picker.add_theme_font_size_override("font_size",12)
+	_theme_picker.get_popup().add_theme_font_size_override("font_size",13)
+	_theme_picker.item_selected.connect(func(idx:int):
+		Settings.set_table_theme(Settings.TABLE_THEMES[idx])
+		settings_updated.emit()
+	)
+	style_row.add_child(_theme_picker)
 	_style_desc_lbl = Label.new()
 	_style_desc_lbl.clip_text = true
 	_style_desc_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -866,6 +876,17 @@ func refresh() -> void:
 		fb.text = I18n.t("fps_unlimited") if lim == 0 else ("%d FPS" % lim)
 		NeonStyle.apply_button_style(fb, NeonStyle.NEON_CYAN if Settings.fps_limit == lim else Color("#3a4966"), 12)
 
+	var theme_names:Array={
+		"en":["Board","Original","Midnight Vinyl","Rainy Ginkgo","Moonlit Tavern","Snow Plum","Goldfish","Cherry Blossom","Christmas","Shrine Festival","Mirror Moon"],
+		"ja":["卓","標準","真夜中のレコード","雨夜の銀杏","月見居酒屋","雪夜の白梅","夏祭りの金魚","花見の宵","クリスマス","神社の夜祭","鏡花水月"],
+		"zh_TW":["牌桌主題","原版","午夜黑膠","雨夜銀杏","月見居酒屋","雪夜白梅","夏祭金魚","花見春宵","聖誕爐火","神社夜祭","鏡花水月"]
+	}.get(I18n.current_locale,["牌桌主题","原版","午夜黑胶","雨夜银杏","月见居酒屋","雪夜白梅","夏祭金鱼","花见春宵","圣诞炉火","神社夜祭","镜花水月"])
+	if _theme_picker.get_meta("locale","")!=I18n.current_locale:
+		_theme_picker.set_meta("locale",I18n.current_locale)
+		_theme_picker.clear()
+		for i in Settings.TABLE_THEMES.size():
+			_theme_picker.add_item(theme_names[0]+" · "+theme_names[i+1])
+	_theme_picker.select(Settings.TABLE_THEMES.find(Settings.table_theme))
 	_style_lbl.text = I18n.t("opt_table_style")
 	for sid: String in Settings.TABLE_STYLES:
 		var b: Button = _table_style_buttons[sid]

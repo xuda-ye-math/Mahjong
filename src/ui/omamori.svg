@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 180 320">
+<defs><linearGradient id="silk"><stop stop-color="#65122b"/><stop offset=".13" stop-color="#c32f47"/><stop offset=".52" stop-color="#ed5745"/><stop offset=".93" stop-color="#ab1d38"/><stop offset="1" stop-color="#680d2b"/></linearGradient>
+<pattern id="weave" width="24" height="14" patternUnits="userSpaceOnUse"><path d="M0 14Q12 -6 24 14M4 14Q12 2 20 14" fill="none" stroke="#ffb772" opacity=".35" stroke-width="2"/></pattern></defs>
+<path d="M80 90Q52 6 90 6Q128 6 100 90" fill="none" stroke="#ffdf97" stroke-width="8"/>
+<path d="M13 110L46 69H134L167 110V292Q167 306 150 306H30Q13 306 13 292Z" fill="url(#silk)" stroke="#661831" stroke-width="6"/>
+<path d="M23 112L51 79H129L157 112V292H23Z" fill="url(#weave)" stroke="#ffcc79" stroke-width="3" stroke-dasharray="5 3"/>
+<g stroke="#ffedbc" fill="none" stroke-width="9"><path d="M90 100C-12 154 51 27 90 100C129 27 192 154 90 100L58 142M90 100L124 142"/><circle cx="90" cy="99" r="12"/></g>
+<g fill="#ffe698"><path id="petal" d="M90 215C77 201 50 169 85 155L90 163L95 155C130 169 103 201 90 215"/><use href="#petal" transform="rotate(72 90 215)"/><use href="#petal" transform="rotate(144 90 215)"/><use href="#petal" transform="rotate(216 90 215)"/><use href="#petal" transform="rotate(288 90 215)"/></g><circle cx="90" cy="215" r="12" fill="#c7373c"/></svg>

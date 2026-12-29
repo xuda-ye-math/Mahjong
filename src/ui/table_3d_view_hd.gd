@@ -13,7 +13,7 @@ const TABLE_FELT_HALF := 5.32
 const TABLE_FELT_CHAMFER := 0.52
 const TABLE_FELT_RADIUS := 0.34
 const WOOD_CREST_OFFSET := 0.26
-const WOOD_OUTER_OFFSET := 1.00
+const WOOD_OUTER_OFFSET := 0.82
 const COMPASS_HALF := 1.37
 const COMPASS_CHAMFER := 0.30
 const COMPASS_RADIUS := 0.10
@@ -91,7 +91,45 @@ var _landing: MeshInstance3D
 var _landing_shadow: MeshInstance3D
 var _prev_riichi: Array[bool] = [false, false, false, false]
 
+var _lounge := true
+var _bar := preload("res://src/ui/izakaya.gd").new()
+var _bar_felt := ShaderMaterial.new()
+var _bar_wood: ShaderMaterial
+var _tube: MeshInstance3D
+var _rail: MeshInstance3D
+var _cloth: MeshInstance3D
+var _floor: MeshInstance3D
+var _amber := OmniLight3D.new()
+var _window := OmniLight3D.new()
+var _ceiling: OmniLight3D
+
+func _switch_bar(enabled: bool) -> void:
+	_lounge = enabled
+	_bar.visible = enabled
+	_viewport.transparent_bg = enabled
+	_floor.visible = not enabled
+	_amber.visible = enabled
+	_window.visible = enabled
+	_ceiling.light_energy = 1.36 if enabled else 1.65
+	_rail.material_override = _bar_wood if enabled else _shared_wood_mat
+	_cloth.material_override = _bar_felt if enabled else _shared_felt_mat
+	_neon_tube_mat.vertex_color_use_as_albedo = not enabled
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+		_switch_bar(not _lounge)
+		get_viewport().set_input_as_handled()
+
 func _ready() -> void:
+	_bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bar.texture = preload("res://assets/ui/match/izakaya.png")
+	_bar.size = Vector2(960,608)
+	_bar.position.y = -64
+	_bar.show_behind_parent = true
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_bar.modulate = Color(.92,.93,.98)
+	add_child(_bar)
 	position = Vector2.ZERO
 	size = Vector2(960, 540)
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -177,7 +215,9 @@ func _process(delta: float) -> void:
 			_neon_tube_mat.albedo_color = Color(1.0, 0.72, 0.72) * p
 		else:
 			var p := 0.96 + 0.08 * sin(_anim_time * 2.0)
-			_neon_tube_mat.albedo_color = Color(p, p, p)
+			_neon_tube_mat.albedo_color = (Color("#735639") if _lounge else Color.WHITE) * p
+			if _rail.has_meta("art_tint"):
+				_neon_tube_mat.albedo_color = _rail.get_meta("art_tint")
 
 func _get_side_hd_tex(base_col: Color, top_col: Color, bot_col: Color, rim_top: bool, rim_bot: bool) -> ImageTexture:
 	var key := "%s|%s|%s|%s|%s" % [base_col.to_html(false), top_col.to_html(false), bot_col.to_html(false), rim_top, rim_bot]
@@ -380,6 +420,17 @@ func _build_environment_and_camera() -> void:
 	overhead.omni_range = 15.0
 	overhead.position = Vector3(0.0, 6.2, -0.3)
 	_world.add_child(overhead)
+	_ceiling = overhead
+	_amber.light_color = Color("#ffac56")
+	_amber.light_energy = 1.25
+	_amber.omni_range = 7.0
+	_amber.position = Vector3(-5.6,2.6,-3.1)
+	_world.add_child(_amber)
+	_window.light_color = Color("#87b0e6")
+	_window.light_energy = .77
+	_window.omni_range = 5.3
+	_window.position = Vector3(3.4,2.5,-5.3)
+	_world.add_child(_window)
 
 	# Camera closely matched to 3.jpg:
 	#   - Full top rounded mahogany border & dark parlor top margin clearly visible
@@ -635,6 +686,9 @@ func _build_rounded_wood_frame() -> void:
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = _shared_wood_mesh
+	_rail = mi
+	_bar_wood = ShaderMaterial.new()
+	_bar_wood.shader = preload("res://src/ui/lacquer.gdshader")
 	mi.material_override = _shared_wood_mat
 	_world.add_child(mi)
 
@@ -690,6 +744,7 @@ func _build_rounded_neon_tube() -> void:
 	_neon_tube_mat.albedo_color = Color(1.0, 1.0, 1.0)
 
 	var mi := MeshInstance3D.new()
+	_tube = mi
 	mi.mesh = _shared_neon_mesh
 	mi.material_override = _neon_tube_mat
 	_world.add_child(mi)
@@ -774,6 +829,12 @@ func _build_table_geometry() -> void:
 	floor_mi.material_override = _shared_floor_mat
 	floor_mi.position = Vector3(0.0, -0.45, 0.0)
 	_world.add_child(floor_mi)
+	_cloth = felt_inst
+	_floor = floor_mi
+	_bar_felt.shader = preload("res://src/ui/bar_felt.gdshader")
+	_bar_felt.set_shader_parameter("felt",PREBAKED_FELT_TEX)
+	_bar_felt.set_shader_parameter("foil",preload("res://src/ui/moon_wave.svg"))
+	_switch_bar(true)
 
 func _load_hd_tex(path: String) -> Texture2D:
 	if ResourceLoader.exists(path):

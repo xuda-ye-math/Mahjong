@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 1024 1024">
+<defs>
+<g id="star" fill="#fce4a3" stroke="none"><path d="M0-10Q1-1 7 0Q1 1 0 10Q-1 1-7 0Q-1-1 0-10"/></g>
+<g id="ear" fill="#b78848" stroke="#dfbb73" stroke-width=".8">
+<path d="M0 0Q-4-44 4-94" fill="none"/>
+<path d="M-2-24Q-14-32-12-43Q-1-36-2-24 M-2-39Q-14-48-11-59Q-1-49-2-39 M-1-55Q-10-64-7-74Q2-65-1-55 M0-25Q11-32 12-44Q0-36 0-25 M0-41Q11-46 13-61Q1-52 0-41 M2-58Q13-66 13-77Q3-71 2-58 M2-72Q-1-85 6-96Q9-84 2-72"/>
+</g>
+<g id="disc" fill="none" stroke="#c59a59" stroke-width="1.4">
+<circle r="53" stroke-dasharray="183 18 83 49"/><circle r="49" opacity=".6"/>
+<circle r="44" stroke-dasharray="50 90" stroke-width="3"/><circle r="39" stroke-dasharray="66 60"/>
+<circle r="18"/><circle r="14" opacity=".5"/><use href="#star"/>
+<use href="#star" x="49" y="-22"/><use href="#star" transform="translate(-49 34) scale(.6)"/>
+</g></defs>
+<use href="#disc" transform="translate(155 143) rotate(-20)"/>
+<use href="#ear" transform="translate(95 218) rotate(-13) scale(.8)"/>
+<use href="#disc" transform="translate(867 832) rotate(147) scale(.84)"/>
+<use href="#ear" transform="translate(908 889) rotate(19)"/>
+<use href="#ear" transform="translate(909 889) rotate(53) scale(.67)"/>
+<path d="M800 881L866 881L877 893H901 M800 887H861L872 899H916" stroke="#c39851" stroke-width="1.3" fill="none"/>
+<use href="#star" x="789" y="884"/>
+</svg>

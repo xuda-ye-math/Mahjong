@@ -93,7 +93,47 @@ var _landing: MeshInstance3D
 var _landing_shadow: MeshInstance3D
 var _prev_riichi: Array[bool] = [false, false, false, false]
 
+var _room := preload("res://src/ui/rain_room.gd").new()
+var _night_felt := ShaderMaterial.new()
+var _floor_node: MeshInstance3D
+var _felt_node: MeshInstance3D
+var _lantern: OmniLight3D
+var _night_shade: ShaderMaterial
+var _night_on := true
+var _read_hands := false
+var _wood_node: MeshInstance3D
+var _walnut := ShaderMaterial.new()
+
+func _frame_hands(state: Dictionary) -> void:
+	_read_hands = false
+	var hands: Array = state.get("opp_hands", [])
+	for seat in range(1,hands.size()):
+		if hands[seat] is Array and not hands[seat].is_empty():
+			_read_hands = true
+			break
+	_camera.fov = 40.8 if _night_on and not _read_hands else 39.5
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+		_set_night(not _night_on)
+		get_viewport().set_input_as_handled()
+
+func _set_night(enabled: bool) -> void:
+	_night_on = enabled
+	_camera.fov = 40.8 if enabled and not _read_hands else 39.5
+	_wood_node.material_override = _walnut if enabled else _shared_wood_mat
+	_mat_jade_back.albedo_color = Color(.82,.80,.85) if enabled else Color.WHITE
+	_mat_jade_side.albedo_color = Color(.85,.82,.87) if enabled else Color.WHITE
+	_room.visible = enabled
+	_floor_node.visible = not enabled
+	_viewport.transparent_bg = enabled
+	_felt_node.material_override = _night_felt if enabled else _shared_felt_mat
+	_neon_tube_mat.albedo_color = Color(0.29,0.39,0.41) if enabled else Color.WHITE
+	_lantern.visible = enabled
+	_night_shade.set_shader_parameter("max_alpha",0.43 if enabled else 0.28)
+
 func _ready() -> void:
+	add_child(_room)
 	position = Vector2.ZERO
 	size = Vector2(960, 540)
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -178,7 +218,9 @@ func _process(delta: float) -> void:
 			_neon_tube_mat.albedo_color = Color(1.0, 0.72, 0.72) * p
 		else:
 			var p := 0.96 + 0.08 * sin(_anim_time * 2.0)
-			_neon_tube_mat.albedo_color = Color(p, p, p)
+			_neon_tube_mat.albedo_color = (Color(.29,.39,.41) if _night_on else Color.WHITE) * p
+			if _wood_node.has_meta("art_tint"):
+				_neon_tube_mat.albedo_color = _wood_node.get_meta("art_tint")
 
 func _get_side_pixel_tex(base_col: Color, top_col: Color, bot_col: Color, rim_top: bool, rim_bot: bool) -> ImageTexture:
 	var key := "%s|%s|%s|%s|%s" % [base_col.to_html(false), top_col.to_html(false), bot_col.to_html(false), rim_top, rim_bot]
@@ -352,7 +394,8 @@ void fragment() {
 		_shared_shadow_mat = ShaderMaterial.new()
 		_shared_shadow_mat.shader = sh
 		_shared_shadow_mat.render_priority = -1
-	_mat_shadow = _shared_shadow_mat
+	_night_shade = _shared_shadow_mat.duplicate()
+	_mat_shadow = _night_shade
 
 	if _shared_shadow_quad == null:
 		_shared_shadow_quad = QuadMesh.new()
@@ -442,6 +485,12 @@ func _build_environment_and_camera() -> void:
 	overhead.omni_range = 15.0
 	overhead.position = Vector3(0.0, 6.2, -0.3)
 	_world.add_child(overhead)
+	_lantern = OmniLight3D.new()
+	_lantern.light_color = Color("#ffae62")
+	_lantern.light_energy = 0.74
+	_lantern.omni_range = 6.0
+	_lantern.position = Vector3(-5.6,2.8,-3.6)
+	_world.add_child(_lantern)
 
 	# Camera matched to HD framing so tile visual size stays 1:1 consistent across styles
 	_camera = Camera3D.new()
@@ -708,6 +757,9 @@ func _build_rounded_wood_frame() -> void:
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = _shared_wood_mesh
+	_wood_node = mi
+	_walnut.shader = preload("res://src/ui/walnut.gdshader")
+	_walnut.set_shader_parameter("wood",PREBAKED_WOOD_TEX)
 	mi.material_override = _shared_wood_mat
 	_world.add_child(mi)
 
@@ -848,6 +900,12 @@ func _build_table_geometry() -> void:
 	floor_mi.material_override = _shared_floor_mat
 	floor_mi.position = Vector3(0.0, -0.45, 0.0)
 	_world.add_child(floor_mi)
+	_floor_node = floor_mi
+	_felt_node = felt_inst
+	_night_felt.shader = preload("res://src/ui/rain_felt.gdshader")
+	_night_felt.set_shader_parameter("felt",PREBAKED_FELT_TEX)
+	_night_felt.set_shader_parameter("stitch",preload("res://src/ui/ginkgo.svg"))
+	_set_night(true)
 
 func _build_compass_pixel_bg() -> Texture2D:
 	return preload("res://assets/ui/match/compass_pixel.png")
@@ -1240,6 +1298,7 @@ func _spawn_soft_shadow_rect(
 	parent.add_child(smi)
 
 func sync_from_state(state: Dictionary) -> void:
+	_frame_hands(state)
 	if _compass_vp == null:
 		return
 
