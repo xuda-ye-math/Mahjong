@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3072" height="3072" viewBox="0 0 512 512">
+<defs>
+<g id="leaf">
+<path fill="#d5ac56" d="M0 0 Q-4 -10 -19 -13 Q-18 -19 -13 -20 L-12 -18 L-12 -21 Q-7 -25 -3 -24 L0 -15 L2 -24 Q9 -25 12 -21 L11 -17 L14 -20 Q18 -18 19 -12 Q7 -10 0 0"/>
+<path stroke="#956334" fill="none" d="M0 0Q-6 -10 -16 -15 M0 0Q-5 -13 -10 -21 M0 0Q-2 -15 -5 -22 M0 0Q2 -15 5 -22 M0 0Q7 -13 10 -20 M0 0Q7 -10 16 -15" stroke-width=".57"/>
+</g>
+<g id="sprig">
+<path fill="none" stroke="#c9ac6d" stroke-width="1.5" d="M58 133 Q98 107 101 63 M74 118 Q81 94 65 83 M91 94 Q104 90 121 93 M98 77 L84 60"/>
+<use href="#leaf" transform="translate(101 63) rotate(30)"/>
+<use href="#leaf" transform="translate(65 83) rotate(-43) scale(.79)"/>
+<use href="#leaf" transform="translate(121 93) rotate(80) scale(.55)"/>
+<use href="#leaf" transform="translate(84 60) rotate(-30) scale(.45)"/>
+</g></defs>
+<use href="#sprig" transform="translate(5 0) scale(.9)"/>
+<use href="#sprig" transform="translate(505 498) rotate(180) scale(.78)"/>
+</svg>

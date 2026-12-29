@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1536" viewBox="0 0 1024 1024">
+<defs><g id="fish"><path fill="#ff8650" d="M-31 0C-32-26 3-25 22 0C43-33 49-14 66-22Q60-1 40 0Q56 1 64 19Q47 14 43 21L22 0C5 25-30 25-31 0"/><path fill="#ffe1b0" d="M-14-17Q-3-6-12 16L4 12Q14-4 3-13Z"/><circle cx="-21" cy="-7" r="3" fill="#421e12"/></g></defs>
+<g fill="none" stroke="#89c4ac" stroke-width="2"><ellipse cx="157" cy="133" rx="76" ry="39"/><ellipse cx="157" cy="133" rx="61" ry="31"/><ellipse cx="889" cy="843" rx="66" ry="40"/></g>
+<use href="#fish" transform="translate(141 148) rotate(-42)"/><use href="#fish" transform="translate(896 851) rotate(154)"/><use href="#fish" transform="translate(829 791) scale(.62) rotate(140)"/>
+</svg>

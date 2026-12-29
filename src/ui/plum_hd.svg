@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 1024 1024">
+<defs>
+<g id="flower"><g fill="#f4e9f2" stroke="#dcb7c7" stroke-width="1"><path id="petal" d="M0 2C-5 -2 -17 -12 -8 -20Q0 -26 8 -20C17 -12 5 -2 0 2"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/></g>
+<circle r="6" fill="#bc647d"/><g fill="#ffda8a"><circle cy="-7" r="2"/><circle cx="7" cy="-2" r="2"/><circle cx="-7" cy="-2" r="2"/><circle cx="4" cy="6" r="2"/><circle cx="-4" cy="6" r="2"/></g></g>
+<g id="branch"><path fill="#a48886" d="M48 235Q91 181 101 158L107 115L139 90L112 119L109 154L159 129L193 130L161 134L107 164Z"/><path fill="none" stroke="#c4a497" stroke-width="2" d="M102 159L82 132M128 148L161 101L212 85M175 131L209 114"/>
+<use href="#flower" transform="translate(112 117) rotate(18) scale(.95)"/><use href="#flower" transform="translate(151 137) rotate(-16) scale(.72)"/><use href="#flower" transform="translate(195 91) rotate(31) scale(.55)"/>
+<g fill="#d98293"><circle cx="81" cy="131" r="6"/><circle cx="139" cy="90" r="5"/><circle cx="209" cy="114" r="5"/></g></g></defs>
+<use href="#branch"/><use href="#branch" transform="translate(1024 1024) rotate(180)"/></svg>

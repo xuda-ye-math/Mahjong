@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1536" viewBox="0 0 1024 1024">
+<defs><g id="p" fill="#d6def5"><circle cy="-11" r="9"/><circle cx="11" cy="-3" r="9"/><circle cx="-11" cy="-3" r="9"/><circle cx="7" cy="10" r="9"/><circle cx="-7" cy="10" r="9"/><circle r="5" fill="#b67e59"/></g></defs>
+<path d="M65 227L115 158L128 102L187 76M115 158L178 142L209 114M949 764L909 823L851 857L819 902M909 823L926 883" fill="none" stroke="#b2a4a0" stroke-width="4"/>
+<use href="#p" x="129" y="106"/><use href="#p" x="175" y="142"/><use href="#p" x="100" y="172"/><use href="#p" x="855" y="859"/><use href="#p" x="910" y="815"/><use href="#p" x="924" y="880"/>
+</svg>

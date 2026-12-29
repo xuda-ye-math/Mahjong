@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1536" height="1536">
+<defs><g id="wave" stroke="#c5a666" fill="none" stroke-width="2">
+<path d="M-24 0A24 24 0 0 1 24 0M-18 0A18 18 0 0 1 18 0M-12 0A12 12 0 0 1 12 0M-6 0A6 6 0 0 1 6 0"/>
+</g></defs>
+<path fill="#deb76e" d="M177 84A43 43 0 1 0 194 153A44 44 0 0 1 177 84"/>
+<g stroke="#deb76e" stroke-width="2" fill="none"><path d="M83 159H168M119 166H206M145 173H182"/></g>
+<g opacity=".84"><use href="#wave" x="835" y="862"/><use href="#wave" x="883" y="862"/><use href="#wave" x="931" y="862"/><use href="#wave" x="859" y="835"/><use href="#wave" x="907" y="835"/><use href="#wave" x="883" y="808"/></g></svg>
