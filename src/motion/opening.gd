@@ -51,8 +51,8 @@ func _sample(t: float) -> void:
 		beat = packet
 		SfxManager.play("draw",0.94+0.035*beat,-4)
 	for record in hand:
+		if not is_instance_valid(record[0]): continue
 		var b: TextureButton = record[0]
-		if not is_instance_valid(b): continue
 		var dest: Vector2 = record[1]
 		var start: Vector2 = record[2]
 		var k: int = record[3]
@@ -66,8 +66,8 @@ func _sample(t: float) -> void:
 		b.rotation = 0.05*(1-arrive) + (-0.045 if high else 0.025)*lift
 		b.z_index = 3 if high and lift>0.01 else 0
 	for record in others:
+		if not is_instance_valid(record[0]): continue
 		var node: MeshInstance3D = record[0]
-		if not is_instance_valid(node): continue
 		var pos: Vector3 = record[1]
 		var age := t - floorf(record[2]/4.0)*0.112 - float(record[3])*0.018
 		node.visible = age>=0
@@ -83,6 +83,7 @@ func finish() -> void:
 	if finished: return
 	finished = true
 	for record in hand:
+		if not is_instance_valid(record[0]): continue
 		var btn: TextureButton = record[0]
 		if is_instance_valid(btn):
 			btn.position = record[1]
@@ -90,6 +91,7 @@ func finish() -> void:
 			btn.z_index = 0
 			btn.show()
 	for record in others:
+		if not is_instance_valid(record[0]): continue
 		var node: MeshInstance3D = record[0]
 		if is_instance_valid(node):
 			node.position = record[1]

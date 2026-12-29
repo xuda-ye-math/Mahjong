@@ -86,10 +86,36 @@ func _motion_speed() -> float:
 
 signal motion_landed
 
-func _impact() -> void:
+var _live_skin
+var _rail_shift:=0
+func _apply_theme(_quality:String="") -> void:
+	if lab_mode: return
+	if is_instance_valid(_opening): _opening.finish()
+	var v=_table_3d._active_view
+	var selected:=Settings.TABLE_THEMES.find(Settings.table_theme)
+	if selected<=0:
+		if is_instance_valid(_live_skin) and _live_skin.get_parent()==v:
+			_table_3d._active_style=""
+			_table_3d._apply_table_style(Settings.table_style)
+		_live_skin=null
+		_player_hand_layer.position.y=466
+	else:
+		if not is_instance_valid(_live_skin) or _live_skin.get_parent()!=v:
+			_live_skin=load("res://src/ui/live_table_theme.gd").new()
+			_live_skin.table=self
+			_live_skin.board=_table_3d
+			v.add_child(_live_skin)
+		_live_skin.apply_choice(selected-1)
+	_rail_shift=int(_player_hand_layer.position.y)-466
+	_wait_helper_panel.position.y=(378 if _training_bookmarks_placed else 424)+_rail_shift
+
+func _impact(point:Vector3=Vector3.ZERO) -> void:
 	motion_landed.emit()
 	_sound_index = (_sound_index + 1) % 5
-	SfxManager.play("snap" if Settings.crisp_discard else "clack", [1.0, 0.977, 1.023, 0.991, 1.012][_sound_index])
+	if is_instance_valid(_live_skin):
+		_live_skin.land(point)
+	else:
+		SfxManager.play("snap" if Settings.crisp_discard else "clack", [1.0, 0.977, 1.023, 0.991, 1.012][_sound_index])
 	if Settings.discard_shake_enabled:
 		_vfx.trigger_shake(1.5, 0.06)
 
@@ -108,7 +134,7 @@ func _animate_play(seat: int, tid: int, sound: bool) -> void:
 		var riichi := bool(last.get("is_riichi_tile", false))
 		var quick := bool(last.get("is_tsumogiri", false)) and not riichi
 		var speed := _motion_speed() * (1.18 if quick else 1.0)
-		Motion.launch(view, view._landing, view._landing_shadow, vs, start, speed, _impact if sound else Callable())
+		Motion.launch(view, view._landing, view._landing_shadow, vs, start, speed, _impact.bind(view._landing.position) if sound else Callable())
 		if riichi:
 			Calls.stick(view._compass_riichi_sticks[vs], vs, _motion_speed())
 	elif sound:
@@ -278,6 +304,10 @@ func _ready() -> void:
 		LanNetwork.net_peer_disconnected_takeover.connect(_on_net_peer_disconnected_takeover)
 
 	_build_scene_tree()
+	if not lab_mode:
+		Settings.table_theme_changed.connect(_apply_theme)
+		Settings.table_style_changed.connect(_apply_theme)
+		_apply_theme()
 	if _is_lan_client:
 		var cfg := GameSession.build_rules_config()
 		engine.rules = cfg
@@ -1269,6 +1299,7 @@ func _sync_table_3d() -> void:
 		"last_discard_tile_id": engine.last_discard_tile_id,
 		"aka_dora_enabled": engine.rules.aka_dora_enabled,
 	})
+	if is_instance_valid(_live_skin) and _live_skin.moon: _live_skin.mark_tiles()
 	if prev.get("round_title", "") == round_title and prev.get("honba", -1) == engine.honba and view._meld_tiles.size() > old.size():
 		if Calls.play_melds(view, old, _hand_buttons, _player_hand_layer, river, _motion_speed()):
 			_slide_pending = true
@@ -1536,7 +1567,7 @@ func _refresh_player_hand() -> void:
 		elif akind == "claim" or akind == "ron":
 			_render_training_claim_bookmarks(analysis)
 
-	_wait_helper_panel.position = Vector2(104, 378 if _training_bookmarks_placed else 424)
+	_wait_helper_panel.position = Vector2(104, (378 if _training_bookmarks_placed else 424)+_rail_shift)
 	_update_wait_helper(-1)
 
 func _update_wait_helper(hover_discard_tid: int) -> void:

@@ -12,12 +12,17 @@ var quiet := false
 var crisp:bool=Settings.crisp_discard
 var voice := AudioStreamPlayer.new()
 
-func setup(view, theme_id:int, hd:bool, mid:bool, tid:int, variation:int, mute:bool) -> void:
+func setup(view, theme_id:int, hd:bool, mid:bool, tid:int, variation:int, mute:bool, live:bool=false) -> void:
 	kind=theme_id
 	sample_id=variation%3
 	quiet=mute
 	position=Vector3(.22,0,2.94 if mid else 2.33)
-	tile=view._spawn_tile_3d(self,MahjongTile.code_of(tid,true),Vector3(0,.125,0),Vector3.ZERO)
+	if live:
+		# The match already owns the tile. Only draw the contact effect.
+		tile=MeshInstance3D.new()
+		add_child(tile)
+		age=0.
+	else: tile=view._spawn_tile_3d(self,MahjongTile.code_of(tid,true),Vector3(0,.125,0),Vector3.ZERO)
 	var patch:=PlaneMesh.new()
 	patch.size=Vector2(2.4,2.4)
 	if kind==3:
