@@ -1007,6 +1007,65 @@ static func _rank_candidates(raw: Array[Dictionary]) -> Array[Dictionary]:
 		c["rank_idx"] = i
 	return ranked
 
+# Ordinary winning routes for a non-dealer in last place. Never consult other
+# hands, future tiles, ura, or assume an ippatsu. A player's own stick is returned
+# on a win, so only the current table sticks improve the pre-declaration gap.
+static func _can_escape_last(engine: MatchEngine, seat: int, discard_id: int, visible: Array[int], river: Dictionary) -> bool:
+	var h: Array[int] = engine.hands[seat].duplicate()
+	h.erase(discard_id)
+	var waits := ShantenCalc.get_tenpai_waits(MahjongTile.counts34_from_ids(h), engine.melds[seat].size())
+	var furiten: bool = engine.riichi_furiten[seat]
+	for w in waits:
+		if w == (discard_id >> 2) or river.has(w): furiten = true
+	var ctx := {
+		"is_riichi":true, "is_double_riichi":engine.first_turn_intact and engine.turns_taken[seat]==0,
+		"seat_wind":engine.seat_wind_of(seat), "round_wind":engine.round_wind,
+		"dora_indicators":engine.get_dora_indicators(), "ura_dora_indicators":[],
+		"aka_dora_enabled":engine.rules.aka_dora_enabled, "kuitan_allowed":engine.rules.kuitan_allowed
+	}
+	for w in waits:
+		if visible[w] >= 4: continue
+		# Price an ordinary draw, retaining red fives already in the hand.
+		var tid := w * 4 + 1
+		while tid < w * 4 + 3 and tid in h: tid += 1
+		h.append(tid)
+		for tsumo in [true,false]:
+			if not tsumo and furiten: continue
+			ctx["is_tsumo"] = tsumo
+			var win := HandEval.evaluate(h, engine.melds[seat], tid, ctx)
+			if not win["valid"]: continue
+			var income := int(win["total_win_points"]) + 300 * engine.honba + 1000 * engine.riichi_sticks
+			for other in range(4):
+				if seat == other: continue
+				var paid := int(win["ron_points"]) + 300 * engine.honba
+				if tsumo:
+					paid = int(win["tsumo_dealer"] if other == engine.dealer_seat else win["tsumo_non_dealer"]) + 100 * engine.honba
+				var lead := engine.scores[seat] + income - (engine.scores[other] - paid)
+				if lead > 0 or (lead == 0 and seat < other): return true
+		h.pop_back()
+	return false
+
+static func _review_last_place(engine: MatchEngine, seat: int, candidates: Array[Dictionary], visible: Array[int], river: Dictionary) -> void:
+	if engine.rules.is_brawl() or engine.rules.max_rounds_in_wind() != 4 or not engine.is_final_scheduled_hand(): return
+	if seat == engine.dealer_seat: return
+	var standings := engine.get_final_standings()
+	if int(standings.back()["seat"]) != seat: return
+	# With very few draws left, chasing a lucky bonus may be the only route.
+	if engine.get_wall_remaining() < 12: return
+	var flexible := -INF
+	var short_waits: Array[Dictionary] = []
+	for c in candidates:
+		if c.action == "riichi" and c.ukeire > 0 and not _can_escape_last(engine,seat,int(c.tile_id),visible,river):
+			short_waits.append(c)
+		elif c.shanten <= 1 and c.ukeire > 0:
+			flexible = maxf(flexible,float(c.logit))
+	if short_waits.is_empty() or flexible == -INF: return
+	for c in short_waits:
+		# A soft preference for keeping the hand changeable, not a ban.
+		c.logit = float(c.logit) - clampf(float(c.logit) - flexible + 0.9, 0.0, 4.0)
+	for c in candidates:
+		c["placement_gap"] = int(standings[2]["score"]) - engine.scores[seat]
+
 static func _score_self_candidates(engine: MatchEngine, seat: int, acts: Dictionary, tier: String = "master") -> Dictionary:
 	var hand: Array[int] = engine.hands[seat]
 	var h_cnt := MahjongTile.counts34_from_ids(hand)
@@ -1134,6 +1193,11 @@ static func _score_self_candidates(engine: MatchEngine, seat: int, acts: Diction
 				"shanten": sh_arr[t],
 				"ukeire": uk_arr[t],
 			})
+
+	if not riichi_tid_by_type.is_empty():
+		_review_last_place(engine,seat,raw_cands,vis,own_rset)
+		for i in range(raw_cands.size()):
+			cand_scores[i] = float(raw_cands[i]["logit"])
 
 	return {
 		"cand_ids": cand_ids,

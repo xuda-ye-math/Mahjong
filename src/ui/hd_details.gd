@@ -76,7 +76,7 @@ func record() -> void:
 
 const WR := 5.23
 const BACK := -5.23
-const FRONT := 4.62
+const FRONT := 5.15
 const TURN := 1.12
 const LONG := FRONT-BACK-2.*TURN
 const ACROSS := 2.*(WR-TURN)
@@ -189,6 +189,7 @@ func engine_details(car:Node3D)->void:
 
 func drive(t:float)->void:
 	var d:=t*RATE+2.83
+	if is_instance_valid(_paint): _paint.queue_redraw()
 	for i in cars.size():
 		var s:=d-i*.67
 		var f:=frame_at(s,.155)
@@ -293,7 +294,9 @@ func setup(v,k:int)->void:
 	cloth=v._bar_felt
 	cloth.set_shader_parameter("theme_id",k)
 	if k==0: record()
-	if k==6: winter_train()
+	if k==6:
+		winter_train()
+		_mount_foreground(v)
 	if k in [3,6]: preload("res://src/ui/snowbank.gd").build(self,v,k==6)
 	if k in [1,5]:
 		for i in (6 if k==1 else 14):
@@ -347,3 +350,53 @@ func _process(dt:float)->void:
 			n.position=Vector3(x,.026+.012*sin(3.*a)+.036*absf(kick),z)
 			n.rotation=Vector3(.069*sin(t+i),i+.41*sin(2.*a)+kick*.54,0)
 
+
+# Reuse the rendered train in front of the hand. Clip to the tile feet,
+# without putting a second camera or a mouse target over the game.
+var _strip:Control
+var _paint:Node2D
+var _parts:Array[Array]=[]
+
+func _mount_foreground(view:TextureRect)->void:
+	_strip=Control.new()
+	_strip.position=Vector2(0,528)
+	_strip.size=Vector2(960,12)
+	_strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_strip.z_index=1
+	_strip.clip_contents=true
+	view.add_child(_strip)
+	tree_exiting.connect(_strip.queue_free,CONNECT_ONE_SHOT)
+	_paint=Node2D.new()
+	_strip.add_child(_paint)
+	_paint.draw.connect(_paint_train.bind(view))
+	for car in cars:
+		var pieces_for_car:Array[PackedVector3Array]=[]
+		for part:MeshInstance3D in car.find_children("*","MeshInstance3D",true,false):
+			# The wheels and underframe project below the screen.
+			var local:=car.global_transform.affine_inverse()*part.global_transform
+			var bounds:AABB=local*part.get_aabb()
+			if bounds.end.y<.245: continue
+			var points:=PackedVector3Array()
+			for j in 8: points.append(bounds.get_endpoint(j))
+			pieces_for_car.append(points)
+		_parts.append(pieces_for_car)
+
+func _paint_train(view:TextureRect)->void:
+	if not is_inside_tree() or is_queued_for_deletion(): return
+	var cam:Camera3D=view.get("_camera")
+	var scale_to_ui:=view.size/Vector2(cam.get_viewport().size)
+	for i in cars.size():
+		var car:=cars[i]
+		if car.position.z<FRONT-.3: continue
+		for vertices in _parts[i]:
+			var projected:=PackedVector2Array()
+			for p:Vector3 in vertices:
+				projected.append(cam.unproject_position(car.to_global(p))*scale_to_ui)
+			var hull:=Geometry2D.convex_hull(projected)
+			if hull.size()<4: continue
+			hull.resize(hull.size()-1)
+			var uv:=PackedVector2Array()
+			for j in hull.size():
+				uv.append(hull[j]/view.size)
+				hull[j]-=_strip.position
+			_paint.draw_colored_polygon(hull,Color.WHITE,uv,view.texture)

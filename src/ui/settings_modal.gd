@@ -42,6 +42,28 @@ var _fps_buttons: Dictionary = {}
 var _style_lbl: Label
 var _table_style_buttons: Dictionary = {}
 var _theme_picker := OptionButton.new()
+var _track_picker := OptionButton.new()
+var _track_label := Label.new()
+var _track_note := Label.new()
+var _ambience_btn: Button
+var _previewing := false
+
+func _end_preview() -> void:
+	if _previewing:
+		_previewing = false
+		BgmManager.play_track("title", .5)
+
+func _setup_picker(picker: OptionButton, width: int) -> void:
+	picker.custom_minimum_size = Vector2(width,26)
+	picker.fit_to_longest_item = false
+	picker.add_theme_font_size_override("font_size",12)
+	picker.get_popup().add_theme_font_size_override("font_size",13)
+
+func _commit_table_options() -> void:
+	Settings.save_settings()
+	refresh()
+	settings_updated.emit()
+
 var _style_desc_lbl: Label
 var _tile_color_lbl: Label
 var _tc_ctrl: Dictionary = {}
@@ -139,6 +161,7 @@ func open_modal(initial_tab: String = "") -> void:
 func close_modal() -> void:
 	if not visible:
 		return
+	_end_preview()
 	if _mjai_url_edit != null:
 		Settings.mjai_endpoint = _mjai_url_edit.text.strip_edges()
 	Settings.save_settings()
@@ -149,6 +172,7 @@ func select_tab(tab_id: String) -> void:
 	var norm := _normalize_tab_id(tab_id)
 	if norm not in TAB_ORDER:
 		return
+	if norm != "audio": _end_preview()
 	_active_tab = norm
 	_sync_tab_visibility()
 
@@ -440,7 +464,7 @@ func _build_page_display(host: Control) -> void:
 	c_row.add_child(_contrast_val_lbl)
 
 func _build_page_audio(host: Control) -> void:
-	var vb := _make_page(host, "audio", 16)
+	var vb := _make_page(host, "audio", 12)
 
 	_audio_lbl = Label.new()
 	NeonStyle.apply_label(_audio_lbl, 12, NeonStyle.NEON_MAGENTA)
@@ -449,6 +473,29 @@ func _build_page_audio(host: Control) -> void:
 	_bgm_ctrl = NeonStyle.make_setting_audio_row("bgm", func(): settings_updated.emit())
 	_bgm_btn = _bgm_ctrl["mute_btn"]
 	vb.add_child(_bgm_ctrl["row"])
+	var track_row := HBoxContainer.new()
+	track_row.add_theme_constant_override("separation",10)
+	vb.add_child(track_row)
+	NeonStyle.apply_label(_track_label, 13, NeonStyle.NEON_CYAN)
+	track_row.add_child(_track_label)
+	_setup_picker(_track_picker,236)
+	_track_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	track_row.add_child(_track_picker)
+	_track_picker.item_selected.connect(func(idx:int):
+		Settings.table_music = Settings.MUSIC_CHOICES[idx]
+		_commit_table_options()
+		if not in_match_mode:
+			_previewing = true
+			BgmManager.play_track("match", .5)
+	)
+	_ambience_btn = NeonStyle.make_button("", NeonStyle.NEON_AMBER, Vector2(148,28),12)
+	track_row.add_child(_ambience_btn)
+	_ambience_btn.pressed.connect(func():
+		Settings.table_ambience = not Settings.table_ambience
+		_commit_table_options()
+	)
+	NeonStyle.apply_label(_track_note, 12, Color("#a9c0d8"))
+	vb.add_child(_track_note)
 
 	_voice_ctrl = NeonStyle.make_setting_audio_row("voice", func(): settings_updated.emit())
 	_voice_btn = _voice_ctrl["mute_btn"]
@@ -472,7 +519,11 @@ func _build_page_gameplay(host: Control) -> void:
 
 	_assist_lbl = Label.new()
 	NeonStyle.apply_label(_assist_lbl, 12, NeonStyle.NEON_CYAN)
-	vb.add_child(_assist_lbl)
+	# Keep the three existing rows and leave room for solo rules.
+	var heading := HBoxContainer.new()
+	vb.add_child(heading)
+	_assist_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(_assist_lbl)
 
 	var agrid := GridContainer.new()
 	agrid.columns = 2
@@ -482,6 +533,7 @@ func _build_page_gameplay(host: Control) -> void:
 
 	var btn_h := 28 if in_match_mode else 22
 	var toggle_actions := {
+		"right_skip": func(): Settings.right_click_skip = not Settings.right_click_skip,
 		"auto_sort": func(): Settings.auto_sort_enabled = not Settings.auto_sort_enabled,
 		"auto_win": func(): Settings.auto_win_enabled = not Settings.auto_win_enabled,
 		"no_call": func(): Settings.no_call_enabled = not Settings.no_call_enabled,
@@ -489,7 +541,7 @@ func _build_page_gameplay(host: Control) -> void:
 		"speed": func(): Settings.ai_speed_fast = not Settings.ai_speed_fast,
 		"helper": func(): Settings.helper_enabled = not Settings.helper_enabled,
 	}
-	for aid: String in ["auto_sort", "auto_win", "no_call", "auto_tsumogiri", "speed", "helper"]:
+	for aid: String in ["right_skip", "auto_sort", "auto_win", "no_call", "auto_tsumogiri", "speed", "helper"]:
 		var b := NeonStyle.make_button("", NeonStyle.NEON_CYAN, Vector2(0, btn_h), 12)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var cap_a := aid
@@ -501,7 +553,10 @@ func _build_page_gameplay(host: Control) -> void:
 			assist_option_changed.emit(cap_a)
 			settings_updated.emit()
 		)
-		agrid.add_child(b)
+		if aid == "right_skip":
+			heading.add_child(b)
+		else:
+			agrid.add_child(b)
 		_assist_buttons[aid] = b
 
 	# Solo Match Rules (Title Screen only)
@@ -887,6 +942,25 @@ func refresh() -> void:
 		for i in Settings.TABLE_THEMES.size():
 			_theme_picker.add_item(theme_names[0]+" · "+theme_names[i+1])
 	_theme_picker.select(Settings.TABLE_THEMES.find(Settings.table_theme))
+	var opt_text: Array = {
+		"en":["Match BGM","Auto · Follow board","Standard","Riichi","Title","Ambience","Auto uses tension music for riichi and endgame. Fixed music stays on."],
+		"ja":["対局曲","自動 · 卓に合わせる","通常","立直","タイトル","環境音","自動では立直や終盤で緊迫曲に切替。曲を固定すると対局中は変わりません。"],
+		"zh_TW":["對局選曲","自動 · 跟隨牌桌","原版對局","立直","標題曲","牌桌環境音","自動模式會在立直、終盤等時機切換緊張曲。固定選曲後整場沿用。"]
+	}.get(I18n.current_locale,["对局选曲","自动 · 跟随牌桌","原版对局","立直","标题曲","牌桌环境声","自动模式会在立直、终盘等时机切换紧张曲。固定选曲后整场沿用。"])
+	if _track_picker.get_meta("locale","") != I18n.current_locale:
+		_track_picker.set_meta("locale",I18n.current_locale)
+		_track_picker.clear()
+		_track_picker.add_item(opt_text[1])
+		_track_picker.add_item(opt_text[2])
+		var titles := ["唱针落下","檐下等雨","末班车以后","雪落无声","一尾朱砂","落花时","绕炉一周","灯火参道","月轮碎影"]
+		for i in titles.size():
+			_track_picker.add_item(theme_names[i+2] + (" · " + titles[i] if I18n.current_locale=="zh_CN" else ""))
+		_track_picker.add_item(opt_text[3])
+		_track_picker.add_item(opt_text[4])
+	_track_label.text = opt_text[0]
+	_track_note.text = opt_text[6]
+	_track_picker.select(Settings.MUSIC_CHOICES.find(Settings.table_music))
+	_ambience_btn.text = opt_text[5] + ("  ON" if Settings.table_ambience else "  OFF")
 	_style_lbl.text = I18n.t("opt_table_style")
 	for sid: String in Settings.TABLE_STYLES:
 		var b: Button = _table_style_buttons[sid]
@@ -912,7 +986,9 @@ func refresh() -> void:
 
 	# Page 3: Gameplay
 	_assist_lbl.text = I18n.t("sec_assist")
+	var skip_label: String = {"en":"Right-click to pass calls", "ja":"右クリックで鳴きパス", "zh_TW":"右鍵跳過副露"}.get(I18n.current_locale, "右键跳过副露")
 	var assist_entries := [
+		["right_skip", "%s: %s" % [skip_label, "ON" if Settings.right_click_skip else "OFF"], NeonStyle.NEON_CYAN, Settings.right_click_skip],
 		["auto_sort", "%s: %s" % [I18n.t("opt_auto_sort"), "ON" if Settings.auto_sort_enabled else "OFF"], NeonStyle.NEON_GREEN, Settings.auto_sort_enabled],
 		["auto_win", "%s: %s" % [I18n.t("opt_auto_win"), "ON" if Settings.auto_win_enabled else "OFF"], NeonStyle.NEON_CRIMSON, Settings.auto_win_enabled],
 		["no_call", "%s: %s" % [I18n.t("opt_no_call"), "ON" if Settings.no_call_enabled else "OFF"], NeonStyle.NEON_MAGENTA, Settings.no_call_enabled],

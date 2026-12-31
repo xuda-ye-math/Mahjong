@@ -2489,6 +2489,13 @@ func _render_ai_analysis(analysis: Dictionary) -> void:
 	vhdr.add_child(glbl)
 
 	var best_c: Dictionary = analysis["best"]
+	if best_c.has("placement_gap"):
+		var hint := Label.new()
+		var msg := str({"zh_CN":"避四差 %d", "zh_TW":"避四差 %d", "ja":"3位まで %d", "en":"3rd +%d"}.get(I18n.current_locale,"3rd +%d"))
+		hint.text = msg % int(best_c["placement_gap"])
+		hint.tooltip_text = str({"zh_CN":"部分立直通常和牌仍是第四。已计本场和供托，未预设一发、里宝牌。百分比是选牌倾向。","zh_TW":"部分立直通常和牌仍是第四。已計本場和供託，不預設一發、裏寶牌。","ja":"通常の和了で4位のままの立直あり。本場・供託込み、一発・裏ドラなし。"}.get(I18n.current_locale,"Some riichi wins still finish last. Includes repeats and sticks, without ippatsu or ura."))
+		NeonStyle.apply_label(hint, 12, NeonStyle.NEON_AMBER)
+		vhdr.add_child(hint)
 	var act_d: Dictionary = analysis.get("actual", {})
 	var act_pct := float(analysis.get("actual_prob", 0.0)) * 100.0
 	var best_pct := float(best_c.get("prob", 0.0)) * 100.0
