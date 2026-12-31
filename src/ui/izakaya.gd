@@ -1,7 +1,8 @@
 extends TextureRect
 
 # Coordinates in the game's 960 x 540 canvas. Only paint the window opening.
-const PANES := [Rect2(129,74,692,120)]
+const PANES := [Rect2(119,48,135,106), Rect2(274,48,95,106), Rect2(384,48,90,106),
+	Rect2(495,48,189,106), Rect2(705,48,102,106)]
 var drops := PackedVector4Array()
 var elapsed := 0.0
 var accumulator := 0.0
