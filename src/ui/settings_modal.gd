@@ -809,7 +809,7 @@ func _refresh_version_page() -> void:
 	if _ver_cur_lbl == null:
 		return
 	var upd := _updater()
-	var cur_ver: String = str(upd.current_version) if upd != null else "0.4.0"
+	var cur_ver: String = str(upd.current_version) if upd != null else "0.4.1"
 	var base_ver: String = str(upd.base_version) if upd != null else cur_ver
 	var patched: bool = bool(upd.patch_active) if upd != null else false
 	var st: String = str(upd.status) if upd != null else "idle"
