@@ -766,7 +766,16 @@ func chirp(id):
 	stream.data=data
 	player.stream=stream
 	player.play()
-func person(i,x,y,face=0,d=-1,bath=false,clip=64,light=-1.0):
+# Flush each group before its foreground scenery. Keep hit testing in paint order.
+var people_to_draw: Array = []
+func flush_people():
+	people_to_draw.sort_custom(func(a,b):return a.depth<b.depth if a.depth!=b.depth else a.slot<b.slot)
+	for row in people_to_draw:
+		row.paint.call()
+		if row.effect.is_valid():row.effect.call()
+	people_to_draw.clear()
+
+func person(i,x,y,face=0,d=-1,bath=false,clip=64,light=-1.0,effect:Callable=Callable(),waterline=null):
 	var id=int(state.team[i]) if i<9 else int(i-9)
 	if where(id)!=scene_id:return
 	if toy and toy.j==i and toy.room==scene_id:
@@ -799,6 +808,11 @@ func person(i,x,y,face=0,d=-1,bath=false,clip=64,light=-1.0):
 			else:m.path=0
 		x=m.pos.x
 		y=m.pos.y
+	# Use the interpolated position before hops. A submerged sprite has a hidden foot offset.
+	people_to_draw.append({"depth":roundi(y if waterline==null else waterline),"slot":i,
+		"paint":paint_person.bind(id,x,y,face,d,clip,light),"effect":effect})
+
+func paint_person(id,x,y,face,d,clip,light):
 	var ground_y := roundi(y)
 	cast.append({"id":id,"x":x,"y":y,"clip":clip})
 	if pats.has(id):
@@ -1260,15 +1274,15 @@ func furniture(i):
 	if i in [6,7] and state.end[i-5]:
 		for j in 6:draw_circle(Vector2(x+sin(j+time)*5,y-29-fmod(time*10+j*4,20)),3,Color("fff6e024"))
 func relax(j,x,y,kind):
+	person(j,x,y+6 if kind==0 else y,1 if kind==0 else 0,-1,false,53 if kind==0 else 64,-1,relax_prop.bind(x,y,kind))
+
+func relax_prop(x,y,kind):
 	if kind==0:
-		person(j,x,y+6,1,-1,false,53)
 		prop(45,x+21+sin(time)*2,y+1)
 	elif kind==1:
-		person(j,x,y)
 		prop(44,x+6,y-14+sin(time*2)*2)
 		for n in 4:box(x+5+sin(time+n)*2,y-21-fmod(time*7+n*4,14),2,2,"fff4d896")
 	else:
-		person(j,x,y)
 		prop(49,x-15,y)
 		draw_string(fonts,Vector2(x+12,y-48+sin(time)*2),"zZ",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color.BISQUE)
 func night_garden():
@@ -1330,18 +1344,7 @@ func farm_draw():
 					var sy=round(foot-22+(pt.y-foot+22)*v-19*sin(PI*v))
 					box(sx-1,sy-1,3,3,"bd813d" if b.op==1 else ("9ccedd" if b.op==3 else "a1c069"))
 					box(sx-1,sy-1,2,2,"d1f8ff" if b.op==3 else "ffe5a1")
-			person(j,stand,foot,2)
-			if b.op==2:prop(47,prev.x+12,prev.y-5)
-			if b.op==3 and abs(prev.x-stand)<3 and left<.87:
-				var tilt=sin(PI*f)
-				var ax=stand+13
-				var ay=foot-15-tilt*3
-				draw_set_transform(Vector2(ax,round(ay)),.32*tilt,Vector2(-1,1))
-				prop(46,0,0)
-				draw_set_transform(Vector2.ZERO)
-				for k in 8:
-					var z=(f-.04*k)/.71
-					if z>0 and z<1:box(ax+8+(pt.x-ax-8)*z+5*sin(PI*z)+k%3-1,ay-10+(pt.y-ay+10)*z-13*sin(PI*z),1,2,"9fd0e3" if k%2 else "dbf5ed")
+			person(j,stand,foot,2,-1,false,64,-1,farm_tool.bind(b,prev,stand,left,f,foot,pt))
 		elif a.stop>now():relax(j,x,212,int(a.kind))
 		else:
 			var u=fmod(time+i*8.7,37)
@@ -1350,6 +1353,29 @@ func farm_draw():
 				var s=(u-6)/31*TAU
 				var off=39*sin(s)
 				person(j,x+off,214+5*sin(s*2),0 if abs(cos(s))<.32 else (1 if cos(s)>0 else -1),-1 if abs(cos(s))<.32 else (39+off if cos(s)>0 else 39-off))
+	flush_people()
+
+func farm_tool(b,prev,stand,left,f,foot,pt):
+	if b.op==2:prop(47,prev.x+12,prev.y-5)
+	if b.op==3 and abs(prev.x-stand)<3 and left<.87:
+		var tilt=sin(PI*f)
+		var ax=stand+13
+		var ay=foot-15-tilt*3
+		draw_set_transform(Vector2(ax,round(ay)),.32*tilt,Vector2(-1,1))
+		prop(46,0,0)
+		draw_set_transform(Vector2.ZERO)
+		for k in 8:
+			var z=(f-.04*k)/.71
+			if z>0 and z<1:box(ax+8+(pt.x-ax-8)*z+5*sin(PI*z)+k%3-1,ay-10+(pt.y-ay+10)*z-13*sin(PI*z),1,2,"9fd0e3" if k%2 else "dbf5ed")
+
+func spa_ripple(xx,l,v,i):
+	if v>0:
+		for n in range(-21,22):
+			var weight=.51*(1-abs(n)/22.)*v
+			var lift=round(1.1*sin(n*.18+time+i))
+			draw_rect(Rect2(xx+n,l+lift,1,2),Color(.53,.71,.71,weight))
+			if sin(n*.38-time+i)>.12:draw_rect(Rect2(xx+n,l+lift+2,1,1),Color(.88,.97,.91,weight))
+
 func spa_draw():
 	furniture(3)
 	furniture(12)
@@ -1363,15 +1389,16 @@ func spa_draw():
 		draw_circle(Vector2(dx+5,105),4,Color.GOLD)
 		box(dx+6,104,1,1,"392532")
 		box(dx+8,106,4,2,"cc7042")
+	var stamp=Time.get_unix_time_from_system()
 	var slots=bath_slots()
 	for j in slots.size():
 		var i=int(world.guests[str(slots[j]-9)].side)
 		var origin=246 if i%2 else 207
 		var x=[147,298,194,270][i]
 		var y=[105,99,137,132][i]+sin(time*1.4+i)*1.3
-		var u=Time.get_unix_time_from_system()-world.guests[str(slots[j]-9)].at
+		var u=stamp-world.guests[str(slots[j]-9)].at
 		var plan=world.guests[str(slots[j]-9)].get("leave",{})
-		if plan:u=6.36*clampf((plan.until-Time.get_unix_time_from_system())/5.4,0,1)
+		if plan:u=6.36*clampf((plan.until-stamp)/5.4,0,1)
 		if u<0:continue
 		var p=clamp((u-1.35)/1.65,0,1)
 		var step=clamp((u-3)/.76,0,1)
@@ -1381,13 +1408,8 @@ func spa_draw():
 		var yy=round(227-42*p-24*step-6*sin(PI*step)+(l-161)+v*21)
 		var xx=round(origin+(x-origin)*q)
 		if plan and u<1.35:yy+=round(110*(1-u/1.35))
-		person(slots[j],xx,yy,0 if plan else 2 if q<1 else ((-1 if i%2 else 1) if fmod(time+i*2,9)<4 else 0),p*42+step*24 if (plan or u>1.35) and u<3.76 else -1,u>=.85,64-round(25*v),u)
-		if v>0:
-			for n in range(-21,22):
-				var weight=.51*(1-abs(n)/22.)*v
-				var lift=round(1.1*sin(n*.18+time+i))
-				draw_rect(Rect2(xx+n,l+lift,1,2),Color(.53,.71,.71,weight))
-				if sin(n*.38-time+i)>.12:draw_rect(Rect2(xx+n,l+lift+2,1,1),Color(.88,.97,.91,weight))
+		person(slots[j],xx,yy,0 if plan else 2 if q<1 else ((-1 if i%2 else 1) if fmod(time+i*2,9)<4 else 0),p*42+step*24 if (plan or u>1.35) and u<3.76 else -1,u>=.85,64-round(25*v),u,spa_ripple.bind(xx,l,v,i),l if step>=1 else yy)
+	flush_people()
 	for i in 62:box(fmod(i*97+time*6,480),fmod(i*37+time*(9+i%9),255),2,1,"fff8ee99")
 func parlor():
 	furniture(5)
@@ -1400,6 +1422,7 @@ func parlor():
 		person(1,x-72,149,1)
 		person(2,x+72,149,-1)
 	else:stroll(0,180,300,100)
+	flush_people()
 	draw_items15(104,139)
 	prop(0,x,187)
 	draw_items15(139,204)
@@ -1420,6 +1443,7 @@ func parlor():
 		var a=state.breaks[k+7]
 		if a.stop>now():relax(k+7,350 if k else 116,174,int(a.kind))
 		else:maker(k)
+	flush_people()
 	draw_items15(204,300)
 
 var motion={}
@@ -2185,6 +2209,7 @@ func walk_town():
 			dx=-dir
 		var face=dir if g>=1 else (0 if abs(dx)<.19 else sign(dx))
 		person(9+id,x,lane,face)
+	flush_people()
 	if focus and age>3.02 and age<5.06:
 		var pic=int(rules.walks[scene_id-3][e.idx][0])
 		var f=clampf((age-3.15)/1.22,0,1)
@@ -2636,17 +2661,20 @@ func sand_draw():
 				var reach15=clampf((age-10.7)*4,0,1)*clampf((15.3-age)*3,0,1) if z==1 else 0.
 				var xx=x+(235-x)*z+reach15*(beat*.85+.29*(tip.x-219))
 				var yy=114+22*g+88*z+reach15*(1.8*beat+.26*(tip.y-211))
-				person(28,xx,yy,-1 if z==1 else (0 if age<15 else 2))
-				if z==1:
-					var hand=motion[28].pos.round()-Vector2(7,19)
-					tip=hand.lerp(tip,reach15)
-					draw_line(hand,tip,Color("72543d"),2)
-					box(hand.x-2,hand.y-1,4,3,"f7d0ab")
-					if ink>0 and ink<1:
-						for j in 4:box(tip.x+4*sin(7*j+time*5),tip.y-fmod(time*20+j*3,6),1,1,"fff4dc")
+				person(28,xx,yy,-1 if z==1 else (0 if age<15 else 2),-1,false,64,-1,sand_brush.bind(z,tip,reach15,ink))
 				continue
 			if g>=1:prop(6,x,133)
 			person(9+int(v.ids[i]),x,114+22*g,0 if g>=1 else (1 if i else -1)*(1 if age<40 else -1),-1,false,55 if g>=1 else 64)
+		flush_people()
+
+func sand_brush(z,tip,reach15,ink):
+	if z==1:
+		var hand=motion[28].pos.round()-Vector2(7,19)
+		tip=hand.lerp(tip,reach15)
+		draw_line(hand,tip,Color("72543d"),2)
+		box(hand.x-2,hand.y-1,4,3,"f7d0ab")
+		if ink>0 and ink<1:
+			for j in 4:box(tip.x+4*sin(7*j+time*5),tip.y-fmod(time*20+j*3,6),1,1,"fff4dc")
 var rake_at=-99.
 func weather():
 	if state.weather:return int(state.weather)

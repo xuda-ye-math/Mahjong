@@ -112,7 +112,7 @@ func update_view():
 	v._neon_tube_mat.albedo_color=Color("a39b82")
 	reflection=SubViewport.new()
 	reflection.transparent_bg=true
-	reflection.size=Vector2i(960,540) if hd else Vector2i(384,216)
+	reflection.size=Vector2i(960,540) if hd else Vector2i(240,135)
 	reflection.world_3d=v._viewport.world_3d
 	reflection.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	v._viewport.add_child(reflection)

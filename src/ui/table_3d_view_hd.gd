@@ -122,9 +122,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _ready() -> void:
 	_bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_bar.texture = preload("res://assets/ui/match/izakaya.png")
-	_bar.size = Vector2(960,608)
-	_bar.position.y = -64
+	_bar.texture = preload("res://assets/ui/match/rain_room.png")
+	_bar.size = Vector2(960,540)
+	_bar.position.y = -39
 	_bar.show_behind_parent = true
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR

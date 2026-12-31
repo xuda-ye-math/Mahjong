@@ -96,6 +96,7 @@ var _ai_rate_lbl: Label
 var _ai_blunder_lbl: Label
 var _ai_prev_err_btn: Button
 var _ai_next_err_btn: Button
+var _shown_decision_step := -1
 var _ai_body_box: VBoxContainer
 
 var _last_st: Dictionary = {}
@@ -1663,8 +1664,11 @@ func _toggle_play() -> void:
 	if _rounds.is_empty():
 		return
 	var max_s: int = _rounds[_cur_round_idx]["steps"].size()
+	if max_s == 0:
+		return
 	if not _playing and _cur_step_idx >= max_s:
 		_cur_step_idx = 0
+		_render_board()
 	_playing = not _playing
 	_play_accum = 0.42 if _playing else 0.0
 	_update_playback_labels()
@@ -2335,6 +2339,11 @@ func _refresh_ai_summary_header() -> void:
 	if _ai_rate_lbl == null or not is_instance_valid(_ai_rate_lbl):
 		return
 	if _warmup_stage > 0 and _warmup_stage < 3:
+		_last_summary_sig = ""
+		_ai_prev_err_btn.disabled = false
+		_ai_next_err_btn.disabled = false
+		_ai_prev_err_btn.text = I18n.t("replay_ai_prev_err")
+		_ai_next_err_btn.text = I18n.t("replay_ai_next_err")
 		_ai_global_rate_lbl.text = I18n.t("replay_ai_global_scanning", {"cur": 0, "total": "?"})
 		_ai_global_rate_lbl.add_theme_color_override("font_color", NeonStyle.TEXT_DIM)
 		_ai_global_blunder_lbl.visible = false
@@ -2351,6 +2360,7 @@ func _refresh_ai_summary_header() -> void:
 		str(gs["done"]), str(gs["prepared"]), int(gs["scanned"]), int(gs["total_candidates"]),
 		int(gs["decisions"]), int(gs["optimal"]), int(gs["blunders"]),
 	]
+	sig += ":%d:%d:%d" % [_cur_round_idx, _shown_decision_step, int(gs["inaccuracies"])]
 	if sig == _last_summary_sig:
 		return
 	_last_summary_sig = sig
@@ -2391,21 +2401,34 @@ func _refresh_ai_summary_header() -> void:
 		_ai_blunder_lbl.add_theme_color_override("font_color", _blunder_rate_color(bpct))
 
 	var total_global_errs := int(gs["inaccuracies"]) + int(gs["blunders"])
-	var no_global_errs := bool(gs["done"]) and total_global_errs == 0
-	if _ai_prev_err_btn != null and is_instance_valid(_ai_prev_err_btn):
-		_ai_prev_err_btn.disabled = no_global_errs
-	if _ai_next_err_btn != null and is_instance_valid(_ai_next_err_btn):
-		_ai_next_err_btn.disabled = no_global_errs
+	var done := bool(gs["done"])
+	var here: bool = _shown_decision_step in s["mistake_steps"]
+	var blocked := done and (total_global_errs == 0 or (total_global_errs == 1 and here))
+	var suffix := ""
+	if done:
+		suffix = " (1/1)" if total_global_errs == 1 and here else " (%d)" % total_global_errs
+	if is_instance_valid(_ai_prev_err_btn):
+		_ai_prev_err_btn.disabled = blocked
+		_ai_prev_err_btn.text = I18n.t("replay_ai_prev_err") + suffix
+	if is_instance_valid(_ai_next_err_btn):
+		_ai_next_err_btn.disabled = blocked
+		_ai_next_err_btn.text = I18n.t("replay_ai_next_err") + suffix
+
+# The frame directly after an action may still show the preceding decision.
+func _navigation_origin() -> int:
+	return _shown_decision_step if _shown_decision_step >= 0 else _cur_step_idx
 
 func _jump_mistake(direction: int) -> void:
 	SfxManager.play("hover")
 	_playing = false
 	if _round_analyzers.is_empty():
 		return
-	var hit := ReplayAnalyzer.find_next_mistake_global(_round_analyzers, _player_seat(), _cur_round_idx, _cur_step_idx, direction)
+	var seat := _player_seat()
+	var origin := _navigation_origin()
+	var hit := ReplayAnalyzer.find_next_mistake_global(_round_analyzers, seat, _cur_round_idx, origin, direction)
 	var target_r := int(hit.get("round", -1))
 	var target_s := int(hit.get("step", -1))
-	if target_r == -1 or target_s == -1:
+	if target_r == -1 or target_s == -1 or (target_r == _cur_round_idx and target_s == origin):
 		_refresh_ai_summary_header()
 		_update_playback_labels()
 		return
@@ -2420,22 +2443,27 @@ func _jump_decision(direction: int) -> void:
 	_playing = false
 	var dsteps := _analyzer.get_decision_steps(_player_seat())
 	if dsteps.is_empty():
+		_update_playback_labels()
 		return
+	var origin := _navigation_origin()
 	var target := -1
 	if direction >= 0:
 		for sidx in dsteps:
-			if sidx > _cur_step_idx:
+			if sidx > origin:
 				target = sidx
 				break
 		if target == -1:
 			target = dsteps[0]
 	else:
 		for i in range(dsteps.size() - 1, -1, -1):
-			if dsteps[i] < _cur_step_idx:
+			if dsteps[i] < origin:
 				target = dsteps[i]
 				break
 		if target == -1:
 			target = dsteps[-1]
+	if target == origin:
+		_update_playback_labels()
+		return
 	_cur_step_idx = target
 	_render_board()
 
@@ -2450,6 +2478,7 @@ func _grade_color(grade: String) -> Color:
 		_: return NeonStyle.NEON_CRIMSON
 
 func _render_ai_analysis(analysis: Dictionary) -> void:
+	_shown_decision_step = int(analysis.get("decision_step", _cur_step_idx)) if analysis.get("valid", false) else _cur_step_idx
 	_refresh_ai_summary_header()
 	if _ai_body_box == null or not is_instance_valid(_ai_body_box):
 		return
