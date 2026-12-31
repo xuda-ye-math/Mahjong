@@ -77,6 +77,15 @@ func _ready() -> void:
 	_glow_tex = _build_radial_glow_tex()
 	_init_dynamic_rain()
 	_build_ui()
+	var komachi := NeonStyle.make_button("月见小町", NeonStyle.NEON_AMBER, Vector2(106, 36), 15)
+	komachi.name = "KomachiButton"
+	komachi.position = Vector2(700, 14)
+	komachi.pressed.connect(func():
+		BgmManager.stop_all()
+		get_tree().change_scene_to_file("res://komachi06/inn.tscn")
+	)
+	add_child(komachi)
+	move_child(komachi, _guide_btn.get_index())
 	_refresh_texts()
 	call_deferred("_prewarm_assets")
 
@@ -765,6 +774,8 @@ func _on_locale_changed(_code: String) -> void:
 		_brawl_modal.refresh()
 
 func _refresh_texts() -> void:
+	var town_btn = get_node_or_null("KomachiButton")
+	if town_btn: town_btn.text = {"en":"Komachi","ja":"月見小町","zh_TW":"月見小町"}.get(I18n.current_locale,"月见小町")
 	_title_lbl.text = I18n.t("title_main_short")
 	_title_lbl.add_theme_font_size_override("font_size", 36 if I18n.current_locale == "en" else 48)
 	_guide_btn.tooltip_text = I18n.t("menu_guide")

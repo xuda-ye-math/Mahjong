@@ -151,11 +151,11 @@ func update_view() -> void:
 			var old:StandardMaterial3D=Table3DViewPixel._shared_wood_mat.duplicate()
 			old.albedo_color=Color(["f0ede8","e4eedc","ffe4c1","cfddff","ffffff","ffdbe9","fff2d5","ffc7b6"][choice])
 			frame.material_override=old
-	table._player_hand_layer.position.y=429 if hd and choice==6 else 466
+	table._player_hand_layer.position.y=466
 	v._neon_tube_mat.vertex_color_use_as_albedo=false
 	v._neon_tube_mat.albedo_color=Color(["b68b50","806741","b68348","87a6be","91c5c2","bd9089","416450","cd953e"][choice])
 	frame.set_meta("art_tint",v._neon_tube_mat.albedo_color)
-	bar.position.y=386 if hd and choice==6 else 423
+	bar.position.y=423
 	if hd:
 		v._cloth.material_override=mat
 		v._bar_wood.set_shader_parameter("timber",Color(["472b23","352621","49261b","212535","133334","4a2a36","342322","4d1919"][choice]))
@@ -277,7 +277,7 @@ func verify() -> void:
 					var bottom:=0.
 					for b in table._hand_buttons.values(): bottom=maxf(bottom,b.get_global_rect().end.y)
 					print("FRONT ",inner," ",outer," HAND ",bottom)
-					assert(inner>=bottom and outer<=540.)
+					assert(table._player_hand_layer.position.y==466 and inner>=bottom and outer>540.)
 					var curve_length:float=detail.LOOP
 					var begin:Vector3=detail.route(0.)
 					assert(begin.distance_to(detail.route(curve_length))<.0001)

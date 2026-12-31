@@ -1327,6 +1327,9 @@ func _finish_abortive_draw(reason_key: String) -> void:
 		"scores": scores.duplicate(), "result": last_round_result.duplicate(true),
 	})
 
+func is_final_scheduled_hand() -> bool:
+	return round_wind == rules.max_round_wind() and round_index == rules.max_rounds_in_wind() - 1
+
 func advance_next_round() -> bool:
 	## Advances to next round or sets Phase.MATCH_OVER. Returns true if match continues.
 	if phase != Phase.ROUND_OVER:
@@ -1356,6 +1359,12 @@ func advance_next_round() -> bool:
 
 	var rtype: String = str(last_round_result.get("type", ""))
 	var repeats: bool = bool(last_round_result.get("dealer_repeats", false))
+
+	# Agari-yame uses settled scores, including all ron winners and the usual tie break.
+	if repeats and rtype in ["ron", "tsumo"] and not rules.is_brawl() and is_final_scheduled_hand():
+		if int(get_final_standings()[0]["seat"]) == dealer_seat:
+			phase = Phase.MATCH_OVER
+			return false
 
 	if repeats:
 		honba += 1

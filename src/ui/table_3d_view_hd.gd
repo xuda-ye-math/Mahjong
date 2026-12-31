@@ -1297,7 +1297,9 @@ func sync_from_state(state: Dictionary) -> void:
 		state.get("opp_hands", []),
 		aka,
 		int(state.get("drawn_visual_seat", -1)),
-		int(state.get("drawn_tile_id", -1))
+		int(state.get("drawn_tile_id", -1)),
+		bool(state.get("read_ally", false)),
+		float(state.get("ally_left", -3.52))
 	)
 	_rebuild_rivers(
 		state.get("discards", [[], [], [], []]),
@@ -1320,22 +1322,25 @@ func _clear_node3d(n: Node3D) -> void:
 func _rebuild_walls(_wall_rem: int, _pcount: int) -> void:
 	_clear_node3d(_wall_root)
 
-func _rebuild_opponent_hands(counts: Array, pcount: int, opp_hands: Array = [], aka: bool = true, drawn_vs: int = -1, drawn_tid: int = -1) -> void:
+func _rebuild_opponent_hands(counts: Array, pcount: int, opp_hands: Array = [], aka: bool = true, drawn_vs: int = -1, drawn_tid: int = -1, read_ally: bool = false, ally_left: float = -3.52) -> void:
 	_clear_node3d(_opp_hand_root)
 	var svec := Vector3(0.96, 0.96, 0.96)
 	var step := TILE_W * 0.96 + 0.002
 	var stand_y := TILE_D * 0.48
 	var sh_depth := TILE_D * 0.96 * 1.04
 
-	var open_scale := Vector3(0.90, 0.90, 0.90)
-	var open_step := TILE_W * 0.90 + 0.002
-	var open_gap := 0.14
-	var open_y := TILE_H * 0.90 * 0.5 + 0.005
-
 	var slots := [2] if pcount == 2 else ([1, 3] if pcount == 3 else [1, 2, 3])
 	for vs in slots:
 		var open_ids: Array = opp_hands[vs] if vs < opp_hands.size() and typeof(opp_hands[vs]) == TYPE_ARRAY else []
 		if not open_ids.is_empty():
+			# Only the already-visible partner in a four-player team match.
+			var ally: bool = read_ally and pcount == 4 and vs == 2
+			var factor := 1.14 if ally else 0.90
+			var open_scale := Vector3.ONE * factor
+			var open_step := TILE_W * factor + 0.002
+			var open_gap := 0.19 if ally else 0.14
+			var open_y := TILE_H * factor * 0.5 + 0.005
+			var top_z := -4.33 if ally else -4.62
 			var ordered: Array[int] = []
 			var has_drawn: bool = false
 			var skipped_d := false
@@ -1356,10 +1361,11 @@ func _rebuild_opponent_hands(counts: Array, pcount: int, opp_hands: Array = [], 
 					ordered.append(drawn_tid)
 			var total_w := float(ordered.size() - 1) * open_step + (open_gap if (has_drawn and skipped_d and ordered.size() > 1) else 0.0)
 			var half_span := total_w * 0.5
-			var sh_w := total_w + TILE_W * 0.90 * 1.04
-			var sh_d := TILE_D * 0.90 * 1.04
+			var sh_w := total_w + TILE_W * factor * 1.04
+			var sh_d := TILE_D * factor * 1.04
+			var center_x := maxf(0.0, ally_left + sh_w * .5) if ally else 0.0
 			if vs == 2:
-				_spawn_soft_shadow_rect(_opp_hand_root, Vector2(0.0, -4.62), sh_w, sh_d, 0.0)
+				_spawn_soft_shadow_rect(_opp_hand_root, Vector2(center_x, top_z), sh_w, sh_d, 0.0)
 			elif vs == 3:
 				_spawn_soft_shadow_rect(_opp_hand_root, Vector2(-4.66, 0.0), sh_w, sh_d, 90.0)
 			else:
@@ -1370,8 +1376,8 @@ func _rebuild_opponent_hands(counts: Array, pcount: int, opp_hands: Array = [], 
 				var pos := Vector3.ZERO
 				var rot := Vector3.ZERO
 				if vs == 2:
-					pos = Vector3(-along, open_y, -4.62)
-					rot = Vector3(0.0, 180.0, 0.0)
+					pos = Vector3(center_x + (along if ally else -along), open_y, top_z)
+					rot = Vector3.ZERO if ally else Vector3(0.0, 180.0, 0.0)
 				elif vs == 3:
 					pos = Vector3(-4.66, open_y, along)
 					rot = Vector3(0.0, -90.0, 0.0)

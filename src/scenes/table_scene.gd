@@ -143,6 +143,7 @@ func _animate_play(seat: int, tid: int, sound: bool) -> void:
 var _wait_helper_panel: PanelContainer
 var _wait_helper_box: HBoxContainer
 var _action_bar: GridContainer
+var _right_skip_button: Button
 var _chi_picker_panel: PanelContainer
 var _chi_picker_box: HBoxContainer
 
@@ -438,6 +439,7 @@ func _build_scene_tree() -> void:
 	_build_dora_tray()
 	_build_top_bar()
 	_build_seat_huds()
+	_build_ally_lens()
 
 	# Player interactive hand container (14 flush standing tiles, 44x62 each)
 	_player_hand_layer = Control.new()
@@ -710,6 +712,7 @@ func _open_settings_overlay() -> void:
 
 func _process(delta: float) -> void:
 	_bg_time += delta
+	_update_ally_lens()
 
 	for s in range(4):
 		if _seat_bubble_timers[s] > 0.0:
@@ -1197,7 +1200,7 @@ func _sync_table_3d() -> void:
 			var oh: Array[int] = []
 			for htid in engine.hands[s]:
 				oh.append(int(htid))
-			var dt_opp := engine.drawn_tile_id if (engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION and engine.turn_seat == s) else -1
+			var dt_opp := (_net_ally_draw if _is_lan_client and engine.rules.is_teammate(s, _local_seat) else engine.drawn_tile_id) if (engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION and engine.turn_seat == s) else -1
 			if dt_opp >= 0 and (dt_opp in oh):
 				oh.erase(dt_opp)
 				MahjongTile.sort_ids(oh)
@@ -1268,7 +1271,7 @@ func _sync_table_3d() -> void:
 	var reveal_drawn := (_is_training_mode and _training_reveal_hands) or engine.rules.is_teammate(engine.turn_seat, _local_seat)
 	if reveal_drawn and engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION and engine.turn_seat != _local_seat:
 		drawn_vs = _logical_to_visual_seat(engine.turn_seat)
-		drawn_tid_3d = engine.drawn_tile_id
+		drawn_tid_3d = _net_ally_draw if _is_lan_client and engine.rules.is_teammate(engine.turn_seat, _local_seat) else engine.drawn_tile_id
 	elif washizu_drawn_vs >= 0:
 		drawn_vs = washizu_drawn_vs
 		drawn_tid_3d = washizu_drawn_tid
@@ -1280,7 +1283,18 @@ func _sync_table_3d() -> void:
 	var river := {}
 	if is_instance_valid(view._landing):
 		river = {"id": prev.get("last_discard_tile_id", -1), "transform": view._landing.transform}
+	var read_ally := engine.rules.is_dual_2v2() and pcount == 4 and _local_seat >= 0
+	var left_limit := -3.52
+	if read_ally and not melds_v[2].is_empty():
+		left_limit = -4.45 + .14 + .16 * (melds_v[2].size() - 1)
+		for meld in melds_v[2]:
+			for piece in Table3DView.compute_meld_placement(meld, 4):
+				if not piece.added:
+					left_limit += (.58 if piece.side else .42) * .9 + .002
+	_sync_ally_lens(opp_hands_v[2] if read_ally else [], left_limit, drawn_tid_3d if drawn_vs == 2 else -1, engine.rules.aka_dora_enabled)
 	_table_3d.sync_from_state({
+		"read_ally": read_ally,
+		"ally_left": left_limit,
 		"player_count": pcount,
 		"round_title": round_title,
 		"wall_remaining": engine.get_wall_remaining(),
@@ -1675,7 +1689,23 @@ func _layout_action_bar() -> void:
 	if _train_badge != null:
 		_train_badge.visible = (btn_cnt == 0)
 
+func _input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if event.double_click or lab_mode or recording or not Settings.right_click_skip or not is_instance_valid(_right_skip_button):
+		return
+	if not _right_skip_button.is_visible_in_tree() or _right_skip_button.disabled or _client_action_sent:
+		return
+	if engine.phase != MatchEngine.Phase.WAIT_CLAIMS or _local_seat < 0:
+		return
+	for panel in [_settings_overlay, _result_overlay, _brawl_modal_overlay, _chi_picker_panel]:
+		if is_instance_valid(panel) and panel.is_visible_in_tree():
+			return
+	get_viewport().set_input_as_handled()
+	_right_skip_button.pressed.emit()
+
 func _refresh_action_buttons() -> void:
+	_right_skip_button = null
 	for c in _action_bar.get_children():
 		_action_bar.remove_child(c)
 		c.queue_free()
@@ -1795,6 +1825,9 @@ func _refresh_action_buttons() -> void:
 			_submit_local_claim({"type": "skip"})
 		)
 		_action_bar.add_child(skip_b)
+		# Passing a winning tile causes furiten. Always require an explicit choice.
+		if not bool(opts.get("can_ron", false)) and (bool(opts.get("can_pon", false)) or bool(opts.get("can_daiminkan", false)) or not c_combos.is_empty()):
+			_right_skip_button = skip_b
 	_layout_action_bar()
 
 func _show_kan_picker(kan_options: Array[Dictionary]) -> void:
@@ -2299,6 +2332,21 @@ func _build_replay_meta(match_finished: bool, my_rank: int = 0) -> Dictionary:
 		"match_finished": match_finished,
 	}
 
+var _komachi_gain := 0
+
+func _pay_town_reward(rank: int, standings: Array[Dictionary]) -> int:
+	if lab_mode or _is_training_mode or engine.phase != MatchEngine.Phase.MATCH_OVER:
+		return 0
+	if standings.size() != engine.player_count or not ResourceLoader.exists("res://komachi06/rewards.gd"):
+		return 0
+	var margin: Variant = null
+	if engine.rules.is_dual_2v2():
+		var team := engine.rules.team_of(_local_seat)
+		margin = engine.team_scores[team] - engine.team_scores[1 - team]
+	elif engine.rules.is_duel_1v1():
+		margin = engine.scores[_local_seat] - engine.scores[1 - _local_seat]
+	return int(load("res://komachi06/rewards.gd").finish(_match_replay_id, rank, engine.player_count, margin))
+
 func _show_match_end() -> void:
 	_clear_cinema()
 	if _mjai_bridge != null and not _is_lan_client:
@@ -2310,10 +2358,12 @@ func _show_match_end() -> void:
 	var standings: Array[Dictionary] = _client_final_standings if (_is_lan_client and not _client_final_standings.is_empty()) else engine.get_final_standings()
 	if not _match_stats_recorded:
 		_match_stats_recorded = true
+		_komachi_gain = 0
 		var my_rank := engine.player_count
 		for idx in range(standings.size()):
 			if int(standings[idx]["seat"]) == _local_seat:
 				my_rank = idx + 1
+				_komachi_gain = _pay_town_reward(my_rank, standings)
 				break
 		if standings.size() >= 2:
 			SfxManager.play_voice(seat_chars[int(standings[0]["seat"])],"first")
@@ -2335,6 +2385,8 @@ func _show_match_end() -> void:
 
 	var title := Label.new()
 	title.text = I18n.t("res_match_end")
+	if _komachi_gain > 0:
+		title.text += "    %s +%d" % [{"en":"Komachi","ja":"月見小町","zh_TW":"月見小町"}.get(I18n.current_locale,"月见小町"), _komachi_gain]
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	NeonStyle.apply_label(title, 24, NeonStyle.NEON_AMBER)
 	vb.add_child(title)
@@ -2610,6 +2662,7 @@ func _build_sanitized_snapshot_for_seat(seat: int) -> Dictionary:
 		"my_riichi_furiten": engine.riichi_furiten[seat],
 		"visible_counts34": engine.get_visible_counts34(seat),
 		"last_round_result": engine.last_round_result.duplicate(true) if reveal_res else {},
+		"match_replay_id": _match_replay_id,
 		"final_standings": engine.get_final_standings() if engine.phase == MatchEngine.Phase.MATCH_OVER else [],
 		"brawl_mode": engine.rules.brawl_mode,
 		"brawl_pot": engine.brawl_pot,
@@ -2627,6 +2680,7 @@ func _build_sanitized_snapshot_for_seat(seat: int) -> Dictionary:
 		"duel_b_drawn": engine.duel_b_drawn.duplicate(),
 		"duel_b_history": engine.duel_b_history.duplicate(true),
 		"duel_b_outcome": engine.duel_b_outcome,
+		"ally_draw": engine.drawn_tile_id if engine.rules.is_teammate(seat, engine.turn_seat) and engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION and engine.drawn_tile_id in engine.hands[engine.turn_seat] else -1,
 		"ally_seat": engine.rules.teammate_of(seat) if engine.rules.is_dual_2v2() else -1,
 		"ally_hand": engine.hands[engine.rules.teammate_of(seat)].duplicate() if engine.rules.is_dual_2v2() else [],
 	}
@@ -2639,6 +2693,11 @@ func _on_net_snapshot_received(snap: Dictionary) -> void:
 	for river in engine.discards:
 		previous += river.size()
 	_client_snap_received = true
+	var incoming_id := int(snap.get("match_replay_id", _match_replay_id))
+	if incoming_id != _match_replay_id:
+		_match_stats_recorded = false
+		_komachi_gain = 0
+	_match_replay_id = incoming_id
 	_client_action_sent = false
 	_riichi_arm_mode = false
 
@@ -2719,6 +2778,9 @@ func _on_net_snapshot_received(snap: Dictionary) -> void:
 	# Populate own real hand, ally hand in 2v2, & opaque placeholder counts for opponents
 	var ally_s: int = int(snap.get("ally_seat", -1))
 	var ally_h: Array = snap.get("ally_hand", [])
+	_net_ally_draw = int(snap.get("ally_draw", -1))
+	if not engine.rules.is_teammate(_local_seat, engine.turn_seat) or _net_ally_draw not in ally_h:
+		_net_ally_draw = -1
 	var washizu_h: Array = snap.get("washizu_hands", [])
 	var hcounts: Array = snap.get("hand_counts", [])
 	engine.hands = []
@@ -4075,3 +4137,61 @@ func _open_duel_b_guess_modal() -> void:
 		_apply_authoritative_duel_b_guess(_local_seat, g_typed)
 	)
 	_brawl_modal_overlay.visible = true
+
+
+# Inspection reads the same sorted public tiles as the 3D renderer, including LAN snapshots.
+var _net_ally_draw := -1
+var _ally_lens: Panel
+var _ally_row: Rect2
+var _ally_key: Array = []
+var _ally_hover := 0.0
+
+func _build_ally_lens() -> void:
+	_ally_lens = Panel.new()
+	_ally_lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ally_lens.add_theme_stylebox_override("panel", NeonStyle.panel(NeonStyle.NEON_CYAN, Color("#102137"), 1, 5))
+	_ally_lens.hide()
+	_shake_root.add_child(_ally_lens)
+
+func _sync_ally_lens(hand: Array, left_limit: float, drawn: int, aka: bool) -> void:
+	if not is_instance_valid(_ally_lens): return
+	var key := [hand.duplicate(), left_limit, drawn, aka]
+	if _ally_key == key: return
+	_ally_key = key
+	_ally_row = Rect2()
+	_ally_lens.hide()
+	for child in _ally_lens.get_children():
+		_ally_lens.remove_child(child)
+		child.queue_free()
+	if hand.is_empty() or hand.any(func(tid): return int(tid) < 0):
+		_ally_hover = 0.0
+		return
+	var split := drawn >= 0 and hand.size() > 1 and int(hand.back()) == drawn
+	var span := hand.size() * .4808 + (.19 if split else 0.0)
+	var cx := 480.0 + 49.0 * maxf(0.0, left_limit + span * .5)
+	var half := 25.0 * span + 4.0
+	_ally_row = Rect2(cx - half, 100, half * 2.0, 31)
+	var w := 44 * hand.size() + 12 + (10 if split else 0)
+	_ally_lens.position = Vector2(roundf(cx - w * .5), 100)
+	_ally_lens.size = Vector2(w, 74)
+	for i in hand.size():
+		var tile := TextureRect.new()
+		tile.texture = TileAtlas.get_hand_tex(int(hand[i]), aka)
+		tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tile.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tile.position = Vector2(6 + 44 * i + (10 if split and i == hand.size()-1 else 0), 6)
+		tile.size = Vector2(44, 62)
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ally_lens.add_child(tile)
+
+func _update_ally_lens() -> void:
+	if not is_instance_valid(_ally_lens) or not _ally_row.has_area(): return
+	var here := _shake_root.get_local_mouse_position()
+	var active := _ally_row.has_point(here) or (_ally_lens.visible and _ally_lens.get_rect().has_point(here))
+	if active:
+		for dialog in [_settings_overlay, _result_overlay, _brawl_modal_overlay, _chi_picker_panel, _opening, _reveal, _outage]:
+			if is_instance_valid(dialog) and dialog.is_visible_in_tree():
+				active = false
+				break
+	_ally_hover = _ally_hover + get_process_delta_time() if active else 0.0
+	_ally_lens.visible = _ally_hover >= .18

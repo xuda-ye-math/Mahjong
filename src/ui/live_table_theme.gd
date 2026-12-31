@@ -1,7 +1,9 @@
 extends "res://src/ui/moon_lab.gd"
 # Use only the gallery's renderer. Never create a second match or input layer.
 var effects:Array[Node3D]=[]
+var foley=preload("res://src/audio/table_foley.gd").new()
 func _ready():
+	add_child(foley)
 	set_process_input(false)
 	add_child(bar)
 	bar.hide()
@@ -18,6 +20,7 @@ func apply_choice(id:int):
 	choice=3 if moon else id
 	hd=board.get_active_style()=="hd"
 	update_view()
+	foley.configure(Settings.TABLE_THEMES[id+1],detail if hd and id==6 else null)
 
 func land(point:Vector3):
 	var v=board._active_view
