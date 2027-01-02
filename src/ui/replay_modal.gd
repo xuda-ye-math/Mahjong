@@ -13,7 +13,7 @@ var _root_vb: VBoxContainer
 var _replays_meta: Array[Dictionary] = []
 var _bookmarks_meta: Array[Dictionary] = []
 var _list_tab: String = "replays" # "replays" | "bookmarks"
-var _bm_filter: String = "all"    # "all" | "mistakes" | "training"
+var _bm_filter: String = "all"    # "all" | "live" | "mistakes" | "training"
 var _current_path: String = ""
 var _current_data: Dictionary = {}
 var _viewing_bookmark_id: String = ""
@@ -357,7 +357,7 @@ func _show_list_view() -> void:
 			)
 			hdr.add_child(clear_btn)
 	else:
-		for fkey: String in ["all", "mistakes", "training"]:
+		for fkey: String in ["all", "live", "mistakes", "training"]:
 			var fbtn := NeonStyle.make_button(
 				I18n.t("bm_filter_" + fkey),
 				NeonStyle.NEON_CYAN if _bm_filter == fkey else Color("#3a4966"),
@@ -569,7 +569,7 @@ func _render_bookmarks_list() -> void:
 		var src := str(bm.get("source", "replay"))
 		if _bm_filter == "mistakes" and not (grade in ["inaccuracy", "mistake"]):
 			continue
-		if _bm_filter == "training" and src != "training":
+		if _bm_filter in ["training", "live"] and src != _bm_filter:
 			continue
 		filtered.append(bm)
 
@@ -626,14 +626,14 @@ func _render_bookmarks_list() -> void:
 		top_hb.add_child(ttl_l)
 
 		var src := str(bm.get("source", "replay"))
-		var src_col := NeonStyle.NEON_GREEN if src == "training" else NeonStyle.NEON_CYAN
+		var src_col := NeonStyle.NEON_AMBER if src == "live" else (NeonStyle.NEON_GREEN if src == "training" else NeonStyle.NEON_CYAN)
 		var src_sb := NeonStyle.panel(src_col, Color("#0a1426", 0.92), 1, 1)
 		src_sb.content_margin_left = 5
 		src_sb.content_margin_right = 5
 		var src_pill := PanelContainer.new()
 		src_pill.add_theme_stylebox_override("panel", src_sb)
 		var src_l := Label.new()
-		src_l.text = I18n.t("bm_src_training" if src == "training" else "bm_src_replay")
+		src_l.text = I18n.t("bm_src_" + src) if src in ["training", "live"] else I18n.t("bm_src_replay")
 		NeonStyle.apply_label(src_l, 12, src_col)
 		src_pill.add_child(src_l)
 		top_hb.add_child(src_pill)
@@ -781,7 +781,7 @@ func _open_bookmark_viewer(bm: Dictionary) -> void:
 	_viewing_bookmark_id = str(bm.get("id", ""))
 	_current_path = "bookmark:" + _viewing_bookmark_id
 	_current_data = {
-		"timestamp": int(bm.get("created_at", 0)),
+		"timestamp": int(bm.get("match_id", bm.get("created_at", 0))),
 		"match_mode": str(bm.get("match_mode", rs.get("match_mode", "4p_east"))),
 		"player_count": int(bm.get("player_count", rs.get("player_count", 4))),
 		"chars": bm.get("chars", []),
@@ -1298,16 +1298,10 @@ func _current_bookmark_dedup_key() -> String:
 			if str(bm.get("id", "")) == _viewing_bookmark_id and int(bm.get("step_idx", -1)) == _cur_step_idx:
 				return str(bm.get("dedup_key", ""))
 	var rs: Dictionary = _rounds[_cur_round_idx]["start"]
-	var match_sig := str(_current_data.get("timestamp", 0))
-	if match_sig == "0" or match_sig == "":
-		match_sig = _current_path.get_file()
-	return "replay:%s:%d:%d:%d:%d" % [
-		match_sig,
-		int(rs.get("round_wind", 0)),
-		int(rs.get("round_index", 0)),
-		int(rs.get("honba", 0)),
-		_cur_step_idx,
-	]
+	var match_id = _current_data.get("timestamp", 0)
+	if str(match_id) in ["0", "0.0", ""]:
+		match_id = _current_path.get_file()
+	return StatsManager.replay_bookmark_key(match_id, rs, _cur_step_idx)
 
 func _refresh_bookmark_btn() -> void:
 	if _bookmark_btn == null or not is_instance_valid(_bookmark_btn):
