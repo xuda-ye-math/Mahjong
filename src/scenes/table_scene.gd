@@ -58,6 +58,10 @@ var _dora_box: HBoxContainer
 var _dora_tile_entries: Array[Dictionary] = []
 var _top_bar: HBoxContainer
 var _btn_settings: Button
+var _live_btn: Button
+# Event counts include prior rounds. Only convert to a round-relative step on click.
+var _live_target := -1
+var _live_marks: Dictionary = {}
 
 # Seat HUDs
 var _seat_panels: Array[PanelContainer] = []
@@ -337,6 +341,7 @@ var _voice_draw_seat := -1
 var _voice_draw_cycle := 0
 
 func _exit_tree() -> void:
+	_finish_live_bookmarks()
 	SfxManager.clear_pending_voices()
 	if _played_outage: BgmManager.power_cut(false)
 	_mjai_epoch += 1
@@ -404,6 +409,7 @@ func _logical_to_visual_seat(seat: int) -> int:
 	return rel
 
 func _start_new_match() -> void:
+	_finish_live_bookmarks()
 	_riichi_arm_mode = false
 	_round_stats_recorded = false
 	_match_stats_recorded = false
@@ -556,6 +562,16 @@ func _build_top_bar() -> void:
 	_top_bar.size = Vector2(36, 36)
 	_top_bar.alignment = BoxContainer.ALIGNMENT_END
 	_shake_root.add_child(_top_bar)
+
+	# Keep the gear anchored, including in training and brawl with their own HUDs.
+	if not (lab_mode or recording or _is_training_mode or _is_lan_client):
+		_live_btn = NeonStyle.make_button("", Color("#8698b5"), Vector2(36, 36), 12)
+		_live_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_live_btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_live_btn.pressed.connect(_toggle_live_bookmark)
+		_live_btn.hide()
+		_top_bar.add_theme_constant_override("separation", 4)
+		_top_bar.add_child(_live_btn)
 
 	# Identical 36x36 steel-blue square settings button as TitleScreen (P1).
 	_btn_settings = NeonStyle.make_button("", Color("#8698b5"), Vector2(36, 36), 12)
@@ -1126,6 +1142,7 @@ func _refresh_all() -> void:
 		_broadcast_lan_snapshots()
 
 func _refresh_top_bar() -> void:
+	_refresh_live_bookmark()
 	if _btn_settings != null:
 		_btn_settings.tooltip_text = I18n.t("menu_settings")
 	if _is_training_mode:
@@ -1689,6 +1706,11 @@ func _layout_action_bar() -> void:
 	if _train_badge != null:
 		_train_badge.visible = (btn_cnt == 0)
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_B and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
+		if _toggle_live_bookmark():
+			get_viewport().set_input_as_handled()
+
 func _input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_RIGHT:
 		return
@@ -1908,6 +1930,7 @@ func _show_chi_picker(combos: Array) -> void:
 # ==================== ROUND RESULT & MATCH END ====================
 
 func _show_round_result() -> void:
+	_finish_live_bookmarks()
 	if is_instance_valid(_outage): return
 	if not _played_outage and _start_outage(): return
 	if _result_overlay.visible and is_instance_valid(_tide): return
@@ -2567,6 +2590,7 @@ func _apply_authoritative_claim(seat: int, claim: Dictionary) -> void:
 	_schedule_next_step(0.25)
 
 func _advance_round_as_authority() -> void:
+	_finish_live_bookmarks()
 	_clear_cinema()
 	_result_overlay.visible = false
 	_round_stats_recorded = false
@@ -3205,7 +3229,86 @@ func _start_from_pending_bookmark() -> void:
 	if not human_ready:
 		_schedule_next_step(0.25)
 
-func _current_training_round_slice() -> Dictionary:
+# Pin the choice before the action, even if B is pressed during an opponent's turn.
+func _refresh_live_bookmark() -> void:
+	if _live_btn == null:
+		return
+	var enabled := not (engine.rules.is_brawl() or lab_mode or recording or _is_training_mode or _is_lan_client)
+	_live_btn.visible = enabled
+	_top_bar.position.x = 874 if enabled else 914
+	_top_bar.size.x = 76 if enabled else 36
+	if not enabled:
+		return
+	var own_turn := engine.phase == MatchEngine.Phase.WAIT_SELF_ACTION and engine.turn_seat == _local_seat
+	var claim := (engine.phase == MatchEngine.Phase.WAIT_CLAIMS
+		and _local_seat in engine.pending_claim_seats and not engine.submitted_claims.has(_local_seat))
+	if own_turn or claim:
+		_live_target = engine.replay_log.size()
+	_live_btn.disabled = _live_target < 1 or engine.phase in [MatchEngine.Phase.ROUND_OVER, MatchEngine.Phase.MATCH_OVER]
+	var saved := _live_marks.has(_live_target)
+	var ink := NeonStyle.NEON_AMBER if saved else Color("#b8c8df")
+	_live_btn.icon = NeonStyle.get_bookmark_tex(ink, ink if saved else Color("#253651"), ink, Vector2i(14, 20))
+	var tip := "bm_live_remove" if saved else ("bm_live_add" if own_turn or claim else "bm_live_last")
+	_live_btn.tooltip_text = I18n.t("bm_live_add" if _live_btn.disabled else tip)
+
+func _toggle_live_bookmark() -> bool:
+	if _live_btn == null or not _live_btn.is_visible_in_tree() or _live_btn.disabled:
+		return false
+	for panel in [_settings_overlay, _result_overlay, _brawl_modal_overlay, _opening, _outage, _reveal]:
+		if is_instance_valid(panel) and panel.is_visible_in_tree():
+			return false
+	if _live_marks.has(_live_target):
+		var id := str(_live_marks[_live_target].get("id", ""))
+		if id != "" and not StatsManager.delete_bookmark(id):
+			_live_btn.tooltip_text = I18n.t("bm_live_error")
+			return true
+		_live_marks.erase(_live_target)
+	else:
+		var data := _current_round_slice()
+		if data.is_empty():
+			return false
+		var steps: Array = data["steps"]
+		var step := steps.size() - (engine.replay_log.size() - _live_target)
+		if step < 1 or step > steps.size():
+			return false
+		var state := ReplayAnalyzer.build_engine_at(data, step)
+		var mark := {
+			"source": "live", "match_id": _match_replay_id,
+			"dedup_key": StatsManager.replay_bookmark_key(_match_replay_id, data["start"], step),
+			"match_mode": engine.rules.match_mode, "player_count": engine.player_count,
+			"local_seat": _local_seat, "chars": _build_replay_meta(false)["chars"],
+			"round_wind": state.round_wind, "round_index": state.round_index, "honba": state.honba,
+			"step_idx": step, "turn_num": state.turns_taken[_local_seat] + 1,
+			"hand_preview": state.hands[_local_seat].duplicate(),
+			"drawn_tile": state.drawn_tile_id if state.turn_seat == _local_seat else -1,
+			"dora_indicators": state.get_dora_indicators(), "note": "",
+			"round_data": data,
+		}
+		# Keep unrevealed LAN hands and the wall off disk until the round ends.
+		var saved := mark if _is_lan_host else StatsManager.save_live_bookmark(mark)
+		if saved.is_empty():
+			_live_btn.tooltip_text = I18n.t("bm_live_error")
+			return true
+		saved.erase("round_data")
+		_live_marks[_live_target] = saved
+	_refresh_live_bookmark()
+	SfxManager.play("hover")
+	return true
+
+# A pre-discard bookmark is playable immediately. Complete its replay so review
+# can compare the actual choice with AI and continue past it, even after deletion of the match.
+func _finish_live_bookmarks() -> void:
+	_live_target = -1
+	if _live_marks.is_empty():
+		return
+	var data := _current_round_slice()
+	for mark: Dictionary in _live_marks.values():
+		mark["round_data"] = data
+		if StatsManager.save_live_bookmark(mark).is_empty():
+			push_warning("Could not complete live bookmark %s" % mark["dedup_key"])
+	_live_marks.clear()
+
+func _current_round_slice() -> Dictionary:
 	var start_idx := -1
 	for i in range(engine.replay_log.size() - 1, -1, -1):
 		if str(engine.replay_log[i].get("event", "")) == "round_start":
@@ -3219,7 +3322,7 @@ func _current_training_round_slice() -> Dictionary:
 	}
 
 func _training_bookmark_dedup_key() -> String:
-	var rdata := _current_training_round_slice()
+	var rdata := _current_round_slice()
 	if rdata.is_empty():
 		return ""
 	var steps: Array = rdata.get("steps", [])
@@ -3234,7 +3337,7 @@ func _training_bookmark_dedup_key() -> String:
 func _on_training_bookmark_pressed() -> void:
 	if not _is_training_mode:
 		return
-	var rdata := _current_training_round_slice()
+	var rdata := _current_round_slice()
 	if rdata.is_empty():
 		return
 	var dkey := _training_bookmark_dedup_key()

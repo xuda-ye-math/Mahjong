@@ -324,6 +324,35 @@ func find_bookmark_by_dedup_key(dedup_key: String) -> Dictionary:
 			return bm
 	return {}
 
+func replay_bookmark_key(match_id: Variant, start: Dictionary, step: int) -> String:
+	# Match historical keys made from JSON timestamps (floats, e.g. "123.0").
+	var signature := str(float(match_id)) if match_id is int or match_id is float else str(match_id)
+	return "replay:%s:%d:%d:%d:%d" % [signature, int(start.get("round_wind", 0)),
+		int(start.get("round_index", 0)), int(start.get("honba", 0)), step]
+
+# The table owns one ID per marked decision. Avoid reading the whole study
+# collection during play. Replace the initial snapshot only after a successful write.
+func save_live_bookmark(mark: Dictionary) -> Dictionary:
+	var payload := mark.duplicate()
+	if not payload.has("id"):
+		_bm_seq += 1
+		payload["created_at"] = int(Time.get_unix_time_from_system())
+		payload["id"] = "%d_live_%d_%d" % [payload["created_at"], Time.get_ticks_usec(), _bm_seq]
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BOOKMARK_DIR))
+	var path := _bookmark_path_for_id(str(payload["id"]))
+	var temp := path + ".tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return {}
+	file.store_string(JSON.stringify(payload))
+	file.flush()
+	var ok := file.get_error() == OK
+	file.close()
+	if not ok or DirAccess.rename_absolute(temp, path) != OK:
+		DirAccess.remove_absolute(temp)
+		return {}
+	return payload
+
 func save_bookmark(bm: Dictionary) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BOOKMARK_DIR))
 	var payload: Dictionary = ReplayExporterCls.sanitize_json_value(bm.duplicate(true))
